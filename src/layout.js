@@ -1,0 +1,186 @@
+// Classification affects presentation only. Provider/model IDs remain opaque routing keys.
+const FAMILY_RULES = [
+  ['deepseek', /(?:^|[^a-z])deepseek(?:$|[^a-z])/i],
+  ['anthropic', /(?:^|[^a-z])(?:claude|anthropic)(?:$|[^a-z])/i],
+  ['openai', /(?:^|[^a-z])(?:gpt|chatgpt|codex|openai)(?:$|[^a-z])|(?:^|[/\s:])o[134](?:$|[-.\s])/i],
+  ['google', /(?:^|[^a-z])(?:gemini|gemma)(?:$|[^a-z])/i],
+  ['xai', /(?:^|[^a-z])(?:grok|xai)(?:$|[^a-z])/i],
+  ['qwen', /(?:^|[^a-z])(?:qwen|qwq)(?:$|[^a-z])/i],
+  ['meta', /(?:^|[^a-z])llama(?:$|[^a-z])/i],
+  ['mistral', /(?:^|[^a-z])(?:mistral|mixtral|codestral|magistral|ministral)(?:$|[^a-z])/i],
+];
+const FAMILY_ORDER = [...FAMILY_RULES.map(([id]) => id), 'other'];
+
+export function modelKey(provider, model) {
+  return JSON.stringify([provider, model]);
+}
+
+export function familyOf(group, model) {
+  // Prefer the exact model over a reseller's name, which may cover several makers.
+  for (const text of [model.id, model.name, group.name, group.id.startsWith('~') ? '' : group.id]) {
+    for (const [family, pattern] of FAMILY_RULES) if (pattern.test(text ?? '')) return family;
+  }
+  if (/^(?:google|antigravity)$/i.test(group.id)) return 'google';
+  if (/^(?:meta)$/i.test(group.id)) return 'meta';
+  return 'other';
+}
+
+/**
+ * dsh-plugin-subscriptions exposes each account's independent route under the
+ * reserved `~account:<account>:<model>` model id and prefixes its display name
+ * with `<alias> · `. Presentation splits those entries back out by account so
+ * the prefix becomes a heading instead of a repeated part of every name.
+ * Routing still uses the original id; only names are cleaned here.
+ */
+export const ACCOUNT_MODEL_PREFIX = '~account:';
+
+export function accountModelOf(model) {
+  if (typeof model?.id !== 'string' || !model.id.startsWith(ACCOUNT_MODEL_PREFIX)) return null;
+  const rest = model.id.slice(ACCOUNT_MODEL_PREFIX.length);
+  const separator = rest.indexOf(':');
+  if (separator <= 0) return null;
+  let account, modelId;
+  try {
+    account = decodeURIComponent(rest.slice(0, separator));
+    modelId = decodeURIComponent(rest.slice(separator + 1));
+  } catch {
+    return null;
+  }
+  if (!account || !modelId) return null;
+  const name = typeof model.name === 'string' ? model.name : '';
+  const marker = name.indexOf(' · ');
+  return {
+    account,
+    modelId,
+    label: marker > 0 ? name.slice(0, marker) : account,
+    name: marker > 0 ? name.slice(marker + 3) : model.name,
+  };
+}
+
+export function buildColumns(groups) {
+  const families = new Map();
+  // Keep DSH's official routes first without changing any model's catalog order.
+  const priority = id => id === 'deepseek-account' ? 0 : id === 'deepseek-official' ? 1 : 2;
+  const ordered = groups.map((group, index) => ({ group, index }))
+    .sort((a, b) => priority(a.group.id) - priority(b.group.id) || a.index - b.index);
+  for (const { group } of ordered) {
+    const split = new Map();
+    for (const model of group.models) {
+      const account = accountModelOf(model);
+      // Family comes from the routed model, never from an account alias prefix.
+      const family = account
+        ? familyOf(group, { id: account.modelId, name: account.name })
+        : familyOf(group, model);
+      if (!split.has(family)) split.set(family, { base: [], accounts: new Map() });
+      const bucket = split.get(family);
+      if (!account) {
+        bucket.base.push(model);
+        continue;
+      }
+      let entry = bucket.accounts.get(account.account);
+      if (!entry) {
+        entry = { key: `${group.id}\u0000${account.account}`, name: account.label, models: [] };
+        bucket.accounts.set(account.account, entry);
+      }
+      entry.models.push({ ...model, name: account.name });
+    }
+    for (const [family, bucket] of split) {
+      if (!families.has(family)) families.set(family, { id: family, providers: [] });
+      const providers = families.get(family).providers;
+      if (bucket.base.length) providers.push({ key: group.id, id: group.id, name: group.name, account: null, models: bucket.base });
+      for (const entry of bucket.accounts.values()) {
+        providers.push({ key: entry.key, id: group.id, name: entry.name, account: entry.key, models: entry.models });
+      }
+    }
+  }
+  const columns = FAMILY_ORDER.filter(id => families.has(id)).map(id => families.get(id));
+  // Visible ordinals are per column: one account's label keeps one heading when
+  // it spans several maker columns, while true duplicates in one column number.
+  for (const column of columns) {
+    const counts = new Map();
+    for (const provider of column.providers) counts.set(provider.name, (counts.get(provider.name) ?? 0) + 1);
+    const seen = new Map();
+    for (const provider of column.providers) {
+      if ((counts.get(provider.name) ?? 0) < 2) { provider.ordinal = null; continue; }
+      const ordinal = (seen.get(provider.name) ?? 0) + 1;
+      seen.set(provider.name, ordinal);
+      provider.ordinal = ordinal;
+    }
+  }
+  return columns;
+}
+
+export function flattenColumns(columns) {
+  return columns.flatMap((column, columnIndex) => column.providers.flatMap(provider => provider.models.map(model => ({
+    key: modelKey(provider.id, model.id), provider, model, columnIndex,
+  }))));
+}
+
+export function moveHighlight(choices, activeKey, horizontal, vertical) {
+  if (!choices.length) return null;
+  const active = choices.find(choice => choice.key === activeKey) ?? choices[0];
+  const local = choices.filter(choice => choice.columnIndex === active.columnIndex);
+  const row = local.findIndex(choice => choice.key === active.key);
+  if (horizontal) {
+    const indices = [...new Set(choices.map(choice => choice.columnIndex))];
+    const index = (indices.indexOf(active.columnIndex) + horizontal + indices.length) % indices.length;
+    const target = choices.filter(choice => choice.columnIndex === indices[index]);
+    return target[Math.min(row, target.length - 1)].key;
+  }
+  return local[(row + vertical + local.length) % local.length].key;
+}
+
+export function selectionFor(provider, model, current) {
+  const same = current?.provider === provider && current?.model === model.id;
+  const reasoningEffort = same ? current.reasoningEffort ?? model.reasoning?.defaultEffort : model.reasoning?.defaultEffort;
+  return { provider, model: model.id, ...(reasoningEffort === undefined ? {} : { reasoningEffort }) };
+}
+
+/**
+ * The effort slider positions for one model: its advertised levels in catalog
+ * order, the provider-default position only when the route declares no default,
+ * and a synthetic position for an already-selected level the catalog stopped
+ * advertising so the current value stays visible and reachable.
+ * Only the level ID is routed; names are presentation.
+ */
+export function effortPositions(reasoning, effectiveEffort, defaultLabel = '') {
+  if (!reasoning?.efforts?.length) return { positions: [], index: -1 };
+  const positions = reasoning.efforts.map(effort => ({ effort: effort.id, name: effort.name, description: effort.description }));
+  if (reasoning.defaultEffort === undefined) positions.unshift({ effort: undefined, name: defaultLabel });
+  let index = positions.findIndex(position => position.effort === effectiveEffort);
+  if (index < 0) {
+    positions.push({ effort: effectiveEffort, name: String(effectiveEffort) });
+    index = positions.length - 1;
+  }
+  return { positions, index };
+}
+
+export function effortPercent(index, count) {
+  if (count <= 1) return 0;
+  return Math.max(0, Math.min(100, index / (count - 1) * 100));
+}
+
+// One menu-scale ladder: 4px card padding, 36px header, 26px column header,
+// 22px provider heading, 34px rows, the effort slider block and error pills.
+// `headingHidden` drops a heading the column already names for that provider.
+export function desiredPanelHeight(columns, hasEffort, hasError, headingHidden) {
+  const rows = Math.max(0, ...columns.map(column => 26 + column.providers.reduce(
+    (height, group) => height + (headingHidden?.(group, column) ? 0 : 22) + group.models.length * 34, 0) + 6));
+  const chrome = 8 + 36 + (hasEffort ? 60 : 0) + (hasError ? 26 : 0);
+  return Math.min(540, Math.max(240, rows + chrome));
+}
+
+export function panelGeometry(anchor, viewport, columnCount, desiredHeight) {
+  const margin = 12;
+  const availableWidth = Math.max(0, viewport.width - margin * 2);
+  const availableHeight = Math.max(0, viewport.height - margin * 2);
+  const width = Math.min(Math.max(288, columnCount * 232 + 8), availableWidth);
+  const above = anchor.top - viewport.top - margin - 8;
+  const height = Math.min(desiredHeight, availableHeight, above >= 220 ? above : availableHeight);
+  const clamp = (value, low, high) => Math.max(low, Math.min(value, high));
+  return {
+    left: clamp(anchor.right - width, viewport.left + margin, viewport.left + viewport.width - margin - width),
+    top: clamp(anchor.top - 8 - height, viewport.top + margin, viewport.top + viewport.height - margin - height),
+    width, height,
+  };
+}

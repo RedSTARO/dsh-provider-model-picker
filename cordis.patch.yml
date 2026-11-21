@@ -1,0 +1,3 @@
+- insert:
+    - id: local-provider-model-picker
+      name: '@local/provider-model-picker'

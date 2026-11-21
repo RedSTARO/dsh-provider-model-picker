@@ -1,0 +1,38 @@
+{
+  "meta": {
+    "title": "Provider model columns",
+    "description": "Shows model makers side by side, one vertical provider list per maker, with reasoning effort adjusted by the slider below the model list."
+  },
+  "ui": {
+    "trigger.select": "Select model",
+    "trigger.aria": "Select model, current {model}, provider {provider}",
+    "panel.title": "Select model",
+    "panel.columns": "Models by maker and provider",
+    "action.close": "Close model picker",
+    "action.reload": "Reload models",
+    "status.loading": "Loading models…",
+    "status.selecting": "Applying selection…",
+    "status.results": "{models} models · {providers} providers",
+    "status.empty": "No models available.",
+    "status.scroll": "Scroll sideways for more providers",
+    "error.action": "Could not select model: {message}",
+    "error.noResult": "The model selection returned no result.",
+    "error.load": "Could not load models: {message}",
+    "error.writer": "This session is in use by another DSH instance. Close that instance and try again.",
+    "error.provider": "{name}: {message}",
+    "provider.account": "DeepSeek Account",
+    "provider.numbered": "{name} ({index})",
+    "option.aria": "{model}, provider {provider}",
+    "effort.label": "Reasoning effort",
+    "effort.default": "Provider default",
+    "family.deepseek": "DeepSeek",
+    "family.anthropic": "Anthropic",
+    "family.openai": "GPT",
+    "family.google": "Google",
+    "family.xai": "xAI",
+    "family.qwen": "Qwen",
+    "family.meta": "Meta",
+    "family.mistral": "Mistral",
+    "family.other": "Other"
+  }
+}

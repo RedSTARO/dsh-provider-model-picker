@@ -1,0 +1,414 @@
+/* DSH Web client appearance: the composer trigger follows the shipped model
+   seat, the panel uses the shared menu material (translucent fill, 16px card
+   radius, 4px padding, prominent elevation), rows use menu geometry, and the
+   effort control dresses DSH's switch/segmented-control palette in a slider.
+   Every value here is a --dsw-* semantic token; no palette literals. */
+
+.pmc-root { position: relative; min-width: 0; }
+
+.pmc-trigger {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 360px;
+  height: 28px;
+  padding: 0 4px 0 8px;
+  border: 0;
+  border-radius: var(--dsw-radius-sm);
+  outline: none;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 400;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .pmc-trigger:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); }
+}
+.pmc-trigger:focus-visible:not([data-selection-focus]) { box-shadow: 0 0 0 2px var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); }
+.pmc-trigger:disabled { color: var(--dsw-alias-label-dimmed); cursor: default; }
+.pmc-trigger-text, .pmc-trigger-effort {
+  display: var(--dsh-composer-model-text-display, block);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pmc-trigger-effort { flex-shrink: 1000; color: var(--dsw-alias-label-caption); }
+.pmc-trigger-icon { display: var(--dsh-composer-model-icon-display, none); flex: none; }
+.pmc-chevron { flex: none; color: var(--dsw-alias-label-caption); transition: transform 120ms ease; }
+.pmc-chevron[data-open="true"] { transform: rotate(180deg); }
+
+/* The panel is a menu surface: material fill plus backdrop filter, no border,
+   its edge rides the elevated stroke; 4px card padding and R16 corners. */
+.pmc-panel {
+  box-sizing: border-box;
+  position: fixed;
+  z-index: 1100;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsw-menu-surface-fill);
+  backdrop-filter: var(--dsw-menu-backdrop-filter);
+  box-shadow: var(--dsw-elevation-prominent);
+  --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+  padding: 4px;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  animation: pmc-in 40ms ease-out;
+}
+.pmc-panel *, .pmc-panel *::before, .pmc-panel *::after { box-sizing: border-box; }
+@keyframes pmc-in { from { opacity: 0; } to { opacity: 1; } }
+
+.pmc-header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 2px;
+  min-height: 36px;
+  padding: 2px 2px 2px 8px;
+}
+.pmc-heading { display: flex; flex: 1; align-items: baseline; gap: 8px; min-width: 0; }
+.pmc-title {
+  flex-shrink: 0;
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.pmc-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pmc-icon-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 4px;
+  border: 0;
+  border-radius: var(--dsw-radius-sm);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .pmc-icon-button:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
+}
+.pmc-icon-button:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
+}
+.pmc-icon-button:disabled { opacity: .4; cursor: default; }
+
+.pmc-columns {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior: contain;
+}
+.pmc-column { display: flex; flex: 1 0 228px; flex-direction: column; min-width: 0; overflow: hidden; }
+.pmc-column + .pmc-column { border-left: .5px solid var(--dsw-alias-border-l1); }
+.pmc-column-header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 6px 7px 2px;
+}
+.pmc-column-title {
+  overflow: hidden;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pmc-count {
+  margin-left: auto;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.pmc-column-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: 0 2px 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.pmc-provider { position: relative; }
+.pmc-provider + .pmc-provider { margin-top: 2px; }
+.pmc-provider-heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 7px 2px;
+  border-radius: var(--dsw-radius-md);
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+}
+.pmc-provider-heading[data-stuck="true"] { background: var(--dsw-alias-menu-group-header-fill); }
+.pmc-provider-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+.pmc-model {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 34px;
+  padding: 5px 7px;
+  border: 0;
+  border-radius: var(--dsw-radius-md);
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 400;
+  text-align: left;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .pmc-model:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); }
+}
+.pmc-model[data-highlighted="true"] { background: var(--dsw-alias-interactive-bg-hover); }
+.pmc-model:focus-visible { background: var(--dsw-alias-interactive-bg-hover); outline: none; }
+.pmc-model:disabled { color: var(--dsw-alias-label-dimmed); cursor: default; }
+.pmc-model-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pmc-check {
+  display: grid;
+  flex: 0 0 14px;
+  place-items: center;
+  color: var(--dsw-alias-label-primary);
+}
+.pmc-check svg { width: 14px; height: 14px; }
+
+/* Model badges use the shared Tag material: capsule, outline at rest and the
+   shared tonal fills when the catalog tags a model. */
+.pmc-badge {
+  display: inline-block;
+  flex: none;
+  max-width: 96px;
+  padding: 1px 8px;
+  overflow: hidden;
+  border: .5px solid var(--dsw-alias-border-l4);
+  border-radius: 999px;
+  corner-shape: round;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 17px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pmc-badge[data-tone="info"] {
+  border: 0;
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 10%, transparent);
+  color: var(--dsw-alias-state-business-primary);
+}
+.pmc-badge[data-tone="success"] {
+  border: 0;
+  background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 10%, transparent);
+  color: var(--dsw-alias-state-success-primary);
+}
+.pmc-badge[data-tone="warning"] {
+  border: 0;
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 12%, transparent);
+  color: var(--dsw-alias-state-warn-primary);
+}
+
+/* The effort slider sits below the model selector: a caption row, then the
+   track with level dots and a switch-toned thumb. */
+.pmc-effort {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 1px;
+  margin-top: 2px;
+  padding: 6px 8px 3px;
+  border-top: .5px solid var(--dsw-alias-border-l2);
+}
+.pmc-effort-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.pmc-effort-label {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.pmc-effort-value {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-primary);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pmc-track {
+  position: relative;
+  height: 28px;
+  margin: 0 8px;
+  cursor: pointer;
+}
+.pmc-rail, .pmc-fill {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  height: 4px;
+  border-radius: 999px;
+  corner-shape: round;
+  transform: translateY(-50%);
+}
+.pmc-rail { right: 0; background: var(--dsw-alias-interactive-bg-hover); }
+/* A quiet brand tint reads as progress without turning the row into a bar. */
+.pmc-fill { width: var(--pmc-progress); background: color-mix(in srgb, var(--dsw-alias-brand-primary) 45%, transparent); }
+.pmc-dot {
+  position: absolute;
+  top: 50%;
+  left: var(--pmc-position);
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--dsw-alias-label-caption);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.pmc-dot[data-filled="true"] { background: var(--dsw-alias-label-primary); }
+.pmc-dot[data-active="true"] { opacity: 0; }
+/* The raised knob follows the shared segmented-control indicator material. */
+.pmc-thumb {
+  position: absolute;
+  top: 50%;
+  left: var(--pmc-position);
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--dsw-alias-bg-layer-1);
+  box-shadow: var(--dsw-elevation-soft);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.pmc-range {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  border: 0;
+  opacity: 0;
+  background: transparent;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.pmc-track[data-disabled="true"] { opacity: .55; cursor: default; }
+.pmc-track[data-disabled="true"] .pmc-range { cursor: default; }
+.pmc-track:has(.pmc-range:focus-visible) {
+  border-radius: var(--dsw-radius-md);
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+
+.pmc-hint {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  overflow: hidden;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pmc-empty {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 8px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}
+/* Error pills reuse the shipped selector's error treatment. */
+.pmc-error {
+  flex-shrink: 0;
+  margin: 2px 0 3px;
+  padding: 6px 7px;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-interactive-bg-hover-danger);
+  color: var(--dsw-alias-state-error-primary);
+  font-size: 11px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+.pmc-warning { background: var(--dsw-alias-bg-module-platform); color: var(--dsw-alias-state-warn-label); }
+
+.pmc-spinner {
+  display: inline-block;
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid var(--dsw-alias-border-l2);
+  border-top-color: var(--dsw-alias-brand-primary);
+  border-radius: 50%;
+  animation: pmc-spin .8s linear infinite;
+}
+@keyframes pmc-spin { to { transform: rotate(360deg); } }
+
+@media (pointer: coarse) {
+  .pmc-model { min-height: 40px; }
+  .pmc-track { height: 32px; }
+  .pmc-icon-button { width: 30px; height: 30px; }
+}
+@media (max-width: 600px) {
+  .pmc-meta { display: none; }
+  .pmc-column { flex-basis: min(228px, calc(100vw - 34px)); }
+  .pmc-trigger { max-width: 240px; }
+}
+@media (max-height: 420px) {
+  .pmc-column-header { min-height: 20px; padding-block: 2px; }
+  .pmc-hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pmc-panel { animation: none; }
+  .pmc-chevron { transition: none; }
+  .pmc-spinner { animation-duration: 2s; }
+}

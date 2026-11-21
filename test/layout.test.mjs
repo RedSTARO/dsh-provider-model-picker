@@ -1,0 +1,269 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile, stat } from 'node:fs/promises';
+import vm from 'node:vm';
+import { buildColumns, desiredPanelHeight, effortPercent, effortPositions, familyOf, flattenColumns, modelKey, moveHighlight, panelGeometry, selectionFor } from '../src/layout.js';
+
+const model = (id, name = id, reasoning) => ({ id, name, ...(reasoning ? { reasoning } : {}) });
+const group = (id, name, models) => ({ id, name, models });
+const fixture = () => [
+  group('deepseek-official', 'DeepSeek', [model('deepseek-v4', 'DeepSeek V4')]),
+  group('anthropic', 'Anthropic API', [model('claude-opus', 'Claude Opus')]),
+  group('codex', 'ChatGPT (Codex)', [model('gpt-6.1', 'GPT 6.1', { defaultEffort: 'high', efforts: [{ id: 'high', name: 'High' }] }), model('gpt-6-mini', 'GPT 6 mini')]),
+  group('openai', 'OpenAI API', [model('gpt-6.1', 'GPT 6.1', { defaultEffort: 'medium', efforts: [{ id: 'medium', name: 'Medium' }] })]),
+  group('copilot', 'GitHub Copilot', [model('gpt-6', 'GPT 6'), model('claude-sonnet', 'Claude Sonnet'), model('gemini-pro', 'Gemini Pro')]),
+];
+
+test('GPT routes stack in one column without deduplication', () => {
+  const columns = buildColumns(fixture());
+  assert.deepEqual(columns.map(column => column.id), ['deepseek', 'anthropic', 'openai', 'google']);
+  const gpt = columns.find(column => column.id === 'openai');
+  assert.deepEqual(gpt.providers.map(provider => provider.id), ['codex', 'openai', 'copilot']);
+  const duplicates = flattenColumns([gpt]).filter(choice => choice.model.name === 'GPT 6.1');
+  assert.equal(duplicates.length, 2);
+  assert.notEqual(duplicates[0].key, duplicates[1].key);
+  assert.equal(duplicates[0].model.reasoning.defaultEffort, 'high');
+  assert.equal(duplicates[1].model.reasoning.defaultEffort, 'medium');
+});
+
+test('mixed providers split by actual model, not reseller', () => {
+  const columns = buildColumns(fixture());
+  for (const family of ['anthropic', 'openai', 'google']) assert.ok(columns.find(column => column.id === family).providers.some(provider => provider.id === 'copilot'));
+  assert.equal(familyOf({ id: 'openai-compatible', name: 'OpenAI gateway' }, model('claude-opus')), 'anthropic');
+  assert.equal(familyOf({ id: 'anything', name: 'Gateway' }, model('o3-pro')), 'openai');
+});
+
+test('unrecognized models stay selectable in Other', () => {
+  const columns = buildColumns([group('custom', 'Private gateway', [model('new-model', 'New model')])]);
+  assert.equal(columns[0].id, 'other');
+  assert.equal(flattenColumns(columns)[0].model.id, 'new-model');
+});
+
+test('default catalog order is stable and official account precedes key', () => {
+  const data = fixture();
+  data.push(group('deepseek-account', 'DeepSeek Account', [model('deepseek-v4')]));
+  assert.deepEqual(buildColumns(data)[0].providers.map(provider => provider.id), ['deepseek-account', 'deepseek-official']);
+  assert.deepEqual(buildColumns(data).find(column => column.id === 'openai').providers[0].models.map(item => item.id), ['gpt-6.1', 'gpt-6-mini']);
+});
+
+test('same-named providers get stable visible ordinals', () => {
+  const data = [group('a', 'API', [model('gpt-a')]), group('b', 'API', [model('gpt-b')])];
+  assert.deepEqual(buildColumns(data)[0].providers.map(provider => provider.ordinal), [1, 2]);
+});
+
+const accountId = (account, id) => `~account:${encodeURIComponent(account)}:${encodeURIComponent(id)}`;
+const accountEntry = (account, id, label, name = id) => ({ id: accountId(account, id), name: `${label} · ${name}` });
+
+test('subscription account routes split into their own provider headings', () => {
+  const account = '["71b477ca-d28a-40a1-af6a-425769f8b8b0","user","user-0WhzeLwZoU1ihn3UGpqBPL2R"]';
+  const group = {
+    id: 'openai-codex', name: 'ChatGPT (Codex)', models: [
+      model('gpt-6.1-sol', 'GPT-6.1-Sol'),
+      accountEntry(account, 'gpt-6.1-sol', 'Zya0', 'GPT-6.1-Sol'),
+      model('gpt-6-astra', 'GPT-6-Astra'),
+      accountEntry(account, 'gpt-6-astra', 'Zya0', 'GPT-6-Astra'),
+    ],
+  };
+  const [column] = buildColumns([group]);
+  assert.equal(column.id, 'openai');
+  assert.deepEqual(column.providers.map(provider => provider.name), ['ChatGPT (Codex)', 'Zya0']);
+  // Both headings route through the same provider; only the model ids differ.
+  assert.deepEqual(column.providers.map(provider => provider.id), ['openai-codex', 'openai-codex']);
+  assert.deepEqual(column.providers[0].models.map(item => item.name), ['GPT-6.1-Sol', 'GPT-6-Astra']);
+  assert.deepEqual(column.providers[1].models.map(item => item.name), ['GPT-6.1-Sol', 'GPT-6-Astra']);
+  assert.deepEqual(column.providers[1].models.map(item => item.id), [accountId(account, 'gpt-6.1-sol'), accountId(account, 'gpt-6-astra')]);
+  assert.notEqual(column.providers[0].key, column.providers[1].key);
+  assert.equal(column.providers[1].ordinal, null);
+  const choice = flattenColumns([column]).find(entry => entry.model.id.startsWith('~account:'));
+  assert.deepEqual(selectionFor(choice.provider.id, choice.model, null), { provider: 'openai-codex', model: accountId(account, 'gpt-6.1-sol') });
+});
+
+test('an account alias never decides the maker column', () => {
+  const entry = { id: accountId('acct', 'gpt-6.1-sol'), name: 'Claude Zya0 · GPT-6.1-Sol' };
+  const columns = buildColumns([group('openai-codex', 'ChatGPT (Codex)', [entry])]);
+  assert.equal(columns.length, 1);
+  assert.equal(columns[0].id, 'openai');
+  assert.equal(columns[0].providers[0].name, 'Claude Zya0');
+  assert.deepEqual(columns[0].providers[0].models.map(item => item.name), ['GPT-6.1-Sol']);
+});
+
+test('account labels fall back to the account id without a name prefix', () => {
+  const entry = { id: accountId('acct', 'gpt-6.1-sol'), name: 'GPT-6.1-Sol' };
+  const [column] = buildColumns([group('openai-codex', 'ChatGPT (Codex)', [entry])]);
+  assert.deepEqual(column.providers.map(provider => provider.name), ['acct']);
+  assert.deepEqual(column.providers[0].models.map(item => item.name), ['GPT-6.1-Sol']);
+});
+
+test('malformed account routes stay in the provider list', () => {
+  const values = [
+    { id: '~account:no-separator', name: 'Weird' },
+    { id: '~account:%E0%A4%A:model', name: 'Broken encoding' },
+    { id: '~account::model', name: 'Empty account' },
+  ];
+  const [column] = buildColumns([group('openai-codex', 'ChatGPT (Codex)', values)]);
+  assert.equal(column.providers.length, 1);
+  assert.deepEqual(column.providers[0].models.map(item => item.id), values.map(item => item.id));
+  assert.deepEqual(column.providers[0].models.map(item => item.name), ['Weird', 'Broken encoding', 'Empty account']);
+});
+
+test('duplicate account labels number only inside their column', () => {
+  const one = accountEntry('acct-1', 'gpt-6.1-sol', 'Zya0');
+  const two = accountEntry('acct-2', 'gpt-6.1-sol', 'Zya0');
+  const [column] = buildColumns([group('openai-codex', 'ChatGPT (Codex)', [one, two])]);
+  assert.deepEqual(column.providers.map(provider => provider.name), ['Zya0', 'Zya0']);
+  assert.deepEqual(column.providers.map(provider => provider.ordinal), [1, 2]);
+});
+
+test('one account routing several maker columns is not numbered in either', () => {
+  const group = {
+    id: 'copilot', name: 'GitHub Copilot', models: [
+      accountEntry('acct', 'gpt-6', 'Zya0', 'GPT 6'),
+      accountEntry('acct', 'gemini-pro', 'Zya0', 'Gemini Pro'),
+    ],
+  };
+  const columns = buildColumns([group]);
+  assert.deepEqual(columns.map(column => column.id), ['openai', 'google']);
+  for (const column of columns) assert.deepEqual(column.providers.map(provider => [provider.name, provider.ordinal]), [['Zya0', null]]);
+});
+
+test('routing pair keys cannot collide on separators', () => {
+  assert.notEqual(modelKey('a/b', 'c'), modelKey('a', 'b/c'));
+  assert.notEqual(modelKey('~account:one', 'gpt'), modelKey('~account:two', 'gpt'));
+});
+
+test('same model keeps effort; another route uses its own default', () => {
+  const spec = model('gpt', 'GPT', { defaultEffort: 'medium' });
+  const current = { provider: 'a', model: 'gpt', reasoningEffort: 'high' };
+  assert.deepEqual(selectionFor('a', spec, current), current);
+  assert.deepEqual(selectionFor('b', spec, current), { provider: 'b', model: 'gpt', reasoningEffort: 'medium' });
+  assert.deepEqual(selectionFor('b', model('plain'), current), { provider: 'b', model: 'plain' });
+});
+
+test('empty catalog has no synthetic options', () => {
+  assert.deepEqual(buildColumns([]), []);
+  assert.deepEqual(buildColumns([group('empty', 'Empty', [])]), []);
+  assert.equal(moveHighlight([], null, 1, 0), null);
+});
+
+test('2D navigation wraps locally and moves to adjacent columns', () => {
+  const rows = flattenColumns(buildColumns(fixture()));
+  const start = rows.find(choice => choice.provider.id === 'codex' && choice.model.id === 'gpt-6.1');
+  assert.equal(moveHighlight(rows, start.key, 0, 1), modelKey('codex', 'gpt-6-mini'));
+  assert.equal(moveHighlight(rows, start.key, 0, -1), modelKey('copilot', 'gpt-6'));
+  assert.equal(moveHighlight(rows, start.key, 1, 0), modelKey('copilot', 'gemini-pro'));
+  assert.equal(moveHighlight(rows, modelKey('deepseek-official', 'deepseek-v4'), -1, 0), modelKey('copilot', 'gemini-pro'));
+});
+
+test('effort slider maps levels, provider default and a stale selection', () => {
+  const levels = { defaultEffort: 'high', efforts: [{ id: 'off', name: 'Off' }, { id: 'high', name: 'High' }, { id: 'max', name: 'Max' }] };
+  const withDefault = effortPositions(levels, 'high', 'Provider default');
+  assert.deepEqual(withDefault.positions.map(position => position.effort), ['off', 'high', 'max']);
+  assert.equal(withDefault.index, 1);
+  // A route without a default offers the default as its own first position.
+  const noDefault = effortPositions({ efforts: levels.efforts }, undefined, 'Provider default');
+  assert.deepEqual(noDefault.positions.map(position => position.effort), [undefined, 'off', 'high', 'max']);
+  assert.equal(noDefault.index, 0);
+  assert.equal(effortPositions({ efforts: levels.efforts }, 'max', 'Provider default').index, 3);
+  // A level the catalog stopped advertising stays visible and reachable.
+  const stale = effortPositions(levels, 'legacy', 'Provider default');
+  assert.equal(stale.index, 3);
+  assert.deepEqual(stale.positions.at(-1), { effort: 'legacy', name: 'legacy' });
+  assert.deepEqual(effortPositions(undefined, undefined, 'Provider default'), { positions: [], index: -1 });
+  assert.deepEqual(effortPositions({ efforts: [] }, undefined, 'Provider default'), { positions: [], index: -1 });
+});
+
+test('effort progress spans the track for any level count', () => {
+  assert.equal(effortPercent(0, 1), 0);
+  assert.equal(effortPercent(0, 5), 0);
+  assert.equal(effortPercent(2, 5), 50);
+  assert.equal(effortPercent(4, 5), 100);
+  assert.equal(effortPercent(9, 5), 100);
+});
+
+test('panel height follows content between compact and readable bounds', () => {
+  const one = buildColumns([group('a', 'A', [model('m1', 'M1')])]);
+  const many = buildColumns([group('a', 'A', Array.from({ length: 40 }, (_, index) => model(`m${index}`, `M ${index}`)))]);
+  assert.equal(desiredPanelHeight([], false, false), 240);
+  assert.ok(desiredPanelHeight(one, false, false) >= 240);
+  assert.ok(desiredPanelHeight(many, false, false) > desiredPanelHeight(one, false, false));
+  assert.ok(desiredPanelHeight(many, true, true) >= desiredPanelHeight(many, true, false));
+  assert.equal(desiredPanelHeight(many, true, true), 540);
+});
+
+test('a provider heading the column already names costs no height', () => {
+  const tall = buildColumns([group('a', 'A', Array.from({ length: 10 }, (_, index) => model(`m${index}`, `M ${index}`)))]);
+  assert.equal(desiredPanelHeight(tall, false, false, () => true), desiredPanelHeight(tall, false, false) - 22);
+});
+
+test('popup geometry stays inside desktop, laptop and mobile visual viewports', () => {
+  for (const viewport of [
+    { left: 0, top: 0, width: 1920, height: 1078 },
+    { left: 0, top: 0, width: 1093, height: 566 },
+    { left: 0, top: 0, width: 640, height: 480 },
+    { left: 0, top: 140, width: 390, height: 280 },
+  ]) {
+    for (const count of [0, 1, 4, 9]) {
+      const anchor = { top: viewport.top + viewport.height - 45, right: viewport.left + viewport.width - 20 };
+      const rect = panelGeometry(anchor, viewport, count, 500);
+      assert.ok(rect.left >= viewport.left + 12);
+      assert.ok(rect.top >= viewport.top + 12);
+      assert.ok(rect.left + rect.width <= viewport.left + viewport.width - 12);
+      assert.ok(rect.top + rect.height <= viewport.top + viewport.height - 12);
+    }
+  }
+});
+
+test('selector does not redeclare the native label child and disposes its registrations', async () => {
+  let descriptor;
+  const source = await readFile(new URL('../client.js', import.meta.url), 'utf8');
+  vm.runInNewContext(source, { window: { __ModuleLoader__: { load: value => { descriptor = value; } } } });
+  const plugin = descriptor.factory(name => {
+    assert.ok(name === 'react' || name === 'react-dom');
+    return { createElement() { throw new Error('No UI rendering in these registration tests'); } };
+  });
+  const effects = [];
+  let declaration;
+  let removals = 0;
+  const ctx = {
+    effect(start) { const dispose = start(); effects.push(dispose); return dispose; },
+    locale: { register(ns, dictionaries) { assert.equal(ns, 'local-provider-model-picker'); assert.ok(dictionaries.en); return () => {}; }, bind: () => () => '' },
+    inject(dependencies, install) { assert.ok(dependencies.includes('modelDirectories')); install(ctx); },
+    get: name => name === 'modelDirectories' ? { directoryFor() {} } : undefined,
+    slots: {
+      inject(name, install) { assert.equal(name, 'conversation.input.model'); effects.push(install()); },
+      register(options, component) { declaration = options; assert.equal(typeof component, 'function'); return () => { removals++; }; },
+    },
+  };
+  plugin.apply(ctx);
+  assert.equal(declaration.priority, -1000);
+  assert.equal(declaration.children, undefined, 'native child declarations have a different owner');
+  for (const dispose of effects.reverse()) dispose?.();
+  assert.equal(removals, 1);
+});
+
+test('package display resources and baseline-only bundle are complete', async () => {
+  const root = new URL('../', import.meta.url);
+  const load = async path => readFile(new URL(path, root), 'utf8');
+  const manifest = JSON.parse(await load('package.json'));
+  for (const key of ['.', './client', './icon']) assert.ok((await stat(new URL(manifest.exports[key], root))).isFile());
+  const en = JSON.parse(await load('locale/en.json'));
+  const zh = JSON.parse(await load('locale/zh.json'));
+  assert.deepEqual(Object.keys(en.ui).sort(), Object.keys(zh.ui).sort());
+  for (const locale of [en, zh]) {
+    assert.ok(locale.meta.title.length > 3);
+    assert.ok(locale.meta.description.length > 20);
+    assert.ok(!Object.keys(locale.ui).some(key => key.startsWith('search.')), 'the search field was removed');
+    assert.ok(locale.ui['effort.label']);
+  }
+  const artifact = await load('client.js');
+  assert.match(artifact, /id: "@local\/provider-model-picker"/);
+  const imports = [...artifact.matchAll(/require\(['"]([^'"]+)['"]\)/g)].map(match => match[1]);
+  assert.deepEqual(imports, ['react', 'react-dom']);
+  assert.ok(!/\.pmc-search\b/.test(artifact), 'no search control is rendered');
+  assert.ok(!/search\.(placeholder|clear)/.test(artifact), 'no search strings remain');
+  assert.match(artifact, /className: 'pmc-effort'/, 'the effort slider sits below the model selector');
+  assert.match(artifact, /className: 'pmc-range'/);
+  assert.match(artifact, /data-selection-focus/);
+  assert.doesNotMatch(await load('src/picker.css'), /#[\da-f]{3,8}\b|rgba?\(/i);
+  assert.match(await load('icon.svg'), /<svg[^>]+viewBox="0 0 64 64"/);
+});

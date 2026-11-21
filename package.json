@@ -1,0 +1,24 @@
+{
+  "name": "@local/provider-model-picker",
+  "version": "1.2.0",
+  "private": true,
+  "type": "module",
+  "description": "A horizontal model picker in DSH's menu material, with manufacturer columns and a reasoning-effort slider.",
+  "engines": { "dsh": "0.2.2-rc.1" },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": ["index.js", "client.js", "cordis.patch.yml", "locale/*.json", "icon.svg", "src", "build.mjs", "test", "README.md"],
+  "scripts": { "build": "node build.mjs", "test": "node --test test/layout.test.mjs" },
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": ["@deepseek-ai/dsh-client-ui-conversation", "@deepseek-ai/dsh-client-ui-model-selection", "@deepseek-ai/dsh-client-locale", "@deepseek-ai/dsh-api-remotes"]
+    }
+  }
+}
