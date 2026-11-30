@@ -12,7 +12,7 @@
     "action.reload": "Reload models",
     "status.loading": "Loading models…",
     "status.selecting": "Applying selection…",
-    "status.results": "{models} models · {providers} providers",
+    "status.results": "{models} models · {sources} sources",
     "status.empty": "No models available.",
     "status.scroll": "Scroll sideways for more providers",
     "error.action": "Could not select model: {message}",

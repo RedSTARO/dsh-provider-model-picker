@@ -311,7 +311,7 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
           h('span', { className: 'pmc-title' }, t('panel.title')),
           h('span', { className: 'pmc-meta', role: 'status', 'aria-live': 'polite' },
             busy || loading ? spinner() : null,
-            busy ? t('status.selecting') : loading ? t('status.loading') : t('status.results', { models: choices.length, providers: new Set(choices.map(choice => choice.provider.id)).size }),
+            busy ? t('status.selecting') : loading ? t('status.loading') : t('status.results', { models: choices.length, sources: countSources(choices) }),
           ),
         ),
         h('button', { type: 'button', className: 'pmc-icon-button', title: t('action.reload'), 'aria-label': t('action.reload'), disabled: busy || loading, onClick: reload }, glyph(['M16 8a6 6 0 1 0 0 5M16 4v4h-4'])),

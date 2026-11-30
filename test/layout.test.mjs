@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, stat } from 'node:fs/promises';
 import vm from 'node:vm';
-import { buildColumns, desiredPanelHeight, effortPercent, effortPositions, familyOf, flattenColumns, modelKey, moveHighlight, panelGeometry, selectionFor } from '../src/layout.js';
+import { buildColumns, countSources, desiredPanelHeight, effortPercent, effortPositions, familyOf, flattenColumns, modelKey, moveHighlight, panelGeometry, selectionFor } from '../src/layout.js';
 
 const model = (id, name = id, reasoning) => ({ id, name, ...(reasoning ? { reasoning } : {}) });
 const group = (id, name, models) => ({ id, name, models });
@@ -78,6 +78,31 @@ test('subscription account routes split into their own provider headings', () =>
   assert.deepEqual(selectionFor(choice.provider.id, choice.model, null), { provider: 'openai-codex', model: accountId(account, 'gpt-6.1-sol') });
 });
 
+test('account-only sources keep duplicate models and their reasoning capabilities independent', () => {
+  const provider = 'openai-codex';
+  const id = 'gpt-6.1-sol';
+  const name = 'GPT-6.1-Sol';
+  const personal = accountEntry('personal', id, 'Personal', name);
+  const work = accountEntry('work', id, 'Work', name);
+  const personalReasoning = { defaultEffort: 'low', efforts: [{ id: 'low', name: 'Low' }] };
+  const workReasoning = { defaultEffort: 'high', efforts: [{ id: 'high', name: 'High' }, { id: 'max', name: 'Max' }] };
+  const rows = flattenColumns(buildColumns([group(provider, 'ChatGPT (Codex)', [
+    { ...personal, reasoning: personalReasoning },
+    { ...work, reasoning: workReasoning },
+  ])]));
+  assert.deepEqual(rows.map(row => [row.provider.name, row.model.name, row.model.reasoning]), [
+    ['Personal', name, personalReasoning],
+    ['Work', name, workReasoning],
+  ]);
+  assert.equal(countSources(rows), 2);
+  assert.notEqual(rows[0].key, rows[1].key);
+  const personalSelection = selectionFor(rows[0].provider.id, rows[0].model, null);
+  assert.deepEqual(personalSelection, { provider, model: personal.id, reasoningEffort: 'low' });
+  const workSelection = selectionFor(rows[1].provider.id, rows[1].model, personalSelection);
+  assert.deepEqual(workSelection, { provider, model: work.id, reasoningEffort: 'high' });
+  assert.deepEqual(selectionFor(rows[0].provider.id, rows[0].model, workSelection), personalSelection);
+});
+
 test('an account alias never decides the maker column', () => {
   const entry = { id: accountId('acct', 'gpt-6.1-sol'), name: 'Claude Zya0 · GPT-6.1-Sol' };
   const columns = buildColumns([group('openai-codex', 'ChatGPT (Codex)', [entry])]);
@@ -124,6 +149,7 @@ test('one account routing several maker columns is not numbered in either', () =
   const columns = buildColumns([group]);
   assert.deepEqual(columns.map(column => column.id), ['openai', 'google']);
   for (const column of columns) assert.deepEqual(column.providers.map(provider => [provider.name, provider.ordinal]), [['Zya0', null]]);
+  assert.equal(countSources(flattenColumns(columns)), 1);
 });
 
 test('routing pair keys cannot collide on separators', () => {

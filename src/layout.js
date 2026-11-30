@@ -116,6 +116,10 @@ export function flattenColumns(columns) {
   }))));
 }
 
+export function countSources(choices) {
+  return new Set(choices.map(choice => choice.provider.key)).size;
+}
+
 export function moveHighlight(choices, activeKey, horizontal, vertical) {
   if (!choices.length) return null;
   const active = choices.find(choice => choice.key === activeKey) ?? choices[0];
