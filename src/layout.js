@@ -15,6 +15,11 @@ export function modelKey(provider, model) {
   return JSON.stringify([provider, model]);
 }
 
+export function poolTagText(pool, label) {
+  const name = label?.trim().replace(/^([^@\s]+)@[^@\s]+$/, '$1');
+  return name ? `${pool} · ${name}` : pool;
+}
+
 export function familyOf(group, model) {
   // Prefer the exact model over a reseller's name, which may cover several makers.
   for (const text of [model.id, model.name, group.name, group.id.startsWith('~') ? '' : group.id]) {
@@ -116,7 +121,13 @@ export function buildColumns(groups, options = {}) {
     for (const [family, bucket] of split) {
       if (!families.has(family)) families.set(family, { id: family, providers: [] });
       const providers = families.get(family).providers;
-      if (bucket.base.length) providers.push({ key: group.id, id: group.id, name: group.name, account: null, models: bucket.base });
+      if (bucket.base.length) {
+        // The subscriptions plugin marks its native shared route in the provider name.
+        // Only the base group inherits the tag, never the pinned account rows.
+        const prefix = /^(?:账号池|Account Pool) · (?=.)/.exec(group.name);
+        providers.push({ key: group.id, id: group.id, name: prefix ? group.name.slice(prefix[0].length) : group.name,
+          isPool: !!prefix, account: null, models: bucket.base });
+      }
       if (bucket.pool.length) {
         const heading = poolLabel || bucket.pool.find(item => item.label)?.label || 'Account Pool';
         providers.push({

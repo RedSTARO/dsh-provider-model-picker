@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, stat } from 'node:fs/promises';
 import vm from 'node:vm';
+import { poolTagText } from '../src/layout.js';
 import { buildColumns, countSources, desiredPanelHeight, effortPercent, effortPositions, familyOf, flattenColumns, modelKey, moveHighlight, panelGeometry, selectionFor } from '../src/layout.js';
 
 const model = (id, name = id, reasoning) => ({ id, name, ...(reasoning ? { reasoning } : {}) });
@@ -292,6 +293,24 @@ test('package display resources and baseline-only bundle are complete', async ()
   assert.match(artifact, /data-selection-focus/);
   assert.doesNotMatch(await load('src/picker.css'), /#[\da-f]{3,8}\b|rgba?\(/i);
   assert.match(await load('icon.svg'), /<svg[^>]+viewBox="0 0 64 64"/);
+});
+
+test('only a confirmed account extends the pool badge, using a compact email or alias', () => {
+  assert.equal(poolTagText('账号池', null), '账号池');
+  assert.equal(poolTagText('账号池', 'alice@example.org'), '账号池 · alice');
+  assert.equal(poolTagText('账号池', '工作号'), '账号池 · 工作号');
+});
+
+test('native pool tag follows only the shared model without adding a route or replacing an existing badge', () => {
+  const flash = { ...model('deepseek-flash'), badge: { tone: 'info', text: '1214' } };
+  const columns = buildColumns([
+    group('antigravity', '账号池 · Google Antigravity', [model('gemini-4-hydrogen'), accountEntry('a', 'gemini-4-hydrogen', 'A', 'Gemini')]),
+    group('deepseek-account', 'DeepSeek', [flash]),
+  ]);
+  const rows = flattenColumns(columns);
+  assert.equal(rows.length, 3);
+  assert.deepEqual(rows.filter(row => row.provider.isPool).map(row => [row.provider.name, row.model.id]), [['Google Antigravity', 'gemini-4-hydrogen']]);
+  assert.equal(rows.find(row => row.model.id === flash.id).model.badge.text, '1214');
 });
 
 test('pool routes (~pool:) group into their own pool heading', () => {

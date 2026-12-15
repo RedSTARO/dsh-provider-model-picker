@@ -39,6 +39,8 @@
 }
 .pmc-trigger-effort { flex-shrink: 1000; color: var(--dsw-alias-label-caption); }
 .pmc-trigger-icon { display: var(--dsh-composer-model-icon-display, none); flex: none; }
+.pmc-trigger .pmc-pool-tag { display: var(--dsh-composer-model-text-display, inline-block); max-width: min(154px, 42%); }
+.pmc-model .pmc-pool-tag { max-width: min(154px, 46%); }
 .pmc-chevron { flex: none; color: var(--dsw-alias-label-caption); transition: transform 120ms ease; }
 .pmc-chevron[data-open="true"] { transform: rotate(180deg); }
 

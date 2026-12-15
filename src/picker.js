@@ -54,6 +54,28 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
     const currentGroup = groups.find(group => group.id === state.current?.provider);
     const currentModel = currentGroup?.models.find(model => model.id === state.current?.model);
     const currentKey = currentModel ? modelKey(currentGroup.id, currentModel.id) : null;
+    const currentProvider = choices.find(choice => choice.key === currentKey)?.provider;
+    const running = props.useSession(session => session.running);
+    const [served, setServed] = React.useState(null);
+    const poolKey = currentProvider?.isPool && !unavailable ? currentKey : null;
+    const account = poolKey && served?.key === poolKey ? served.label : null;
+    React.useEffect(() => {
+      if (!poolKey || !props.rpc) { setServed(null); return; }
+      let disposed = false, timer;
+      const [provider, model] = JSON.parse(poolKey);
+      const refresh = async () => {
+        let label = null;
+        try {
+          const result = await props.rpc.call('/api', 'subscriptions-auth.poolAccount', { sessionId: props.sessionId, provider, model });
+          if (result?.ok && typeof result.value?.label === 'string') label = result.value.label;
+        } catch { /* Older subscription plugins have no account readout. */ }
+        if (disposed) return;
+        setServed(prev => prev?.key === poolKey && prev.label === label ? prev : { key: poolKey, label });
+        if (running) timer = setTimeout(refresh, 3000);
+      };
+      refresh();
+      return () => { disposed = true; clearTimeout(timer); };
+    }, [poolKey, props.sessionId, props.rpc, running, open]);
     const highlighted = choices.some(choice => choice.key === activeKey) ? activeKey
       : choices.some(choice => choice.key === currentKey) ? currentKey : choices[0]?.key ?? null;
     const reasoning = currentModel?.reasoning;
@@ -67,9 +89,10 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
     const loading = state.status === 'loading' || state.status === 'idle';
     const shownError = error ?? (state.error ? t('error.load', { message: state.error }) : null);
     const providerName = provider => provider.ordinal === null ? provider.name : t('provider.numbered', { name: provider.name, index: provider.ordinal });
+    const routeLabel = (provider, selected) => provider.isPool ? [t('provider.pool'), providerName(provider), selected && account].filter(Boolean).join(' · ') : providerName(provider);
     // A single provider is named by its column already; repeat it only when the
     // reseller label says something the maker column does not.
-    const headingHidden = (provider, column) => column.providers.length === 1
+    const headingHidden = (provider, column) => !provider.isPool && column.providers.length === 1
       && provider.name.trim().toLocaleLowerCase() === t(`family.${column.id}`).trim().toLocaleLowerCase();
     const height = desiredPanelHeight(columns, hasEffort, !!shownError || state.failures.length > 0, headingHidden);
     const resolveText = text => {
@@ -78,6 +101,9 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
     };
     const badge = model => model?.badge
       ? h('span', { className: 'pmc-badge', 'data-tone': model.badge.tone }, resolveText(model.badge.text))
+      : null;
+    const poolTag = (provider, selected) => provider?.isPool
+      ? h('span', { className: 'pmc-badge pmc-pool-tag', 'data-tone': 'info', 'aria-hidden': true, title: selected && account || undefined }, poolTagText(t('provider.pool'), selected ? account : null))
       : null;
     latest.current = { positions, effectiveEffort, currentGroup, currentModel, disabled };
 
@@ -296,7 +322,8 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
     };
     if (unavailable) return null;
     const label = currentModel?.name ?? t('trigger.select');
-    const aria = currentModel ? t('trigger.aria', { model: label, provider: currentGroup.name }) : t('trigger.select');
+    const source = currentProvider ? routeLabel(currentProvider, true) : currentGroup?.name;
+    const aria = currentModel ? t('trigger.aria', { model: label, provider: source }) : t('trigger.select');
     const errors = [
       shownError ? h('div', { key: 'error', className: 'pmc-error', role: 'alert' }, shownError) : null,
       state.failures.length ? h('div', { key: 'failures', className: 'pmc-error pmc-warning', role: 'status' },
@@ -346,14 +373,15 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
                   return h('button', {
                     type: 'button', role: 'radio', 'aria-checked': selected, className: 'pmc-model', key,
                     'data-pmc-option': key, 'data-highlighted': key === highlighted, disabled,
-                    'aria-label': t('option.aria', { model: model.name, provider: providerName(provider) }),
-                    title: `${model.name}\n${providerName(provider)}${model.description ? `\n${model.description}` : ''}`,
+                    'aria-label': t('option.aria', { model: model.name, provider: routeLabel(provider, selected) }),
+                    title: `${model.name}\n${routeLabel(provider, selected)}${model.description ? `\n${model.description}` : ''}`,
                     tabIndex: key === highlighted ? 0 : -1,
                     ref: node => { if (node) optionRefs.current.set(key, node); else optionRefs.current.delete(key); },
                     onFocus: () => setActiveKey(key),
                     onClick: () => choose({ key, provider, model, columnIndex }),
                   },
                     h('span', { className: 'pmc-model-name' }, model.name),
+                    poolTag(provider, selected),
                     badge(model),
                     h('span', { className: 'pmc-check' }, pending ? spinner() : selected ? checkIcon() : null),
                   );
@@ -400,7 +428,7 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
       h('button', {
         ref: triggerRef, type: 'button', className: 'pmc-trigger', disabled: locked || busy,
         'data-selection-focus': suppressRing ? 'true' : undefined,
-        title: [label, currentGroup?.name, effortName].filter(Boolean).join(' · '),
+        title: [label, source, effortName].filter(Boolean).join(' · '),
         'aria-label': [aria, effortName].filter(Boolean).join(' · '), 'aria-haspopup': 'dialog', 'aria-expanded': open,
         'aria-controls': open ? `${id}-panel` : undefined,
         onBlur: () => setSuppressRing(false),
@@ -412,6 +440,7 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
         },
       },
         glyph(['M3 3h6v6H3zM11 3h6v6h-6zM3 11h6v6H3zM11 11h6v6h-6z'], 'pmc-trigger-icon'),
+        poolTag(currentProvider, true),
         currentModel ? badge(currentModel) : null,
         h('span', { className: 'pmc-trigger-text' }, currentModel ? currentModel.name : label),
         effortName ? h('span', { className: 'pmc-trigger-effort' }, effortName) : null,
@@ -434,7 +463,7 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
         // Smaller priorities win; keep the shipped selector registered as fallback.
         scope.slots.inject(SLOT, () => scope.slots.register({
           name: SLOT, priority: -1000, locale: NS,
-          inject: sessionId => ({ controller: directories.directoryFor(sessionId), locale: scope.locale }),
+          inject: sessionId => ({ controller: directories.directoryFor(sessionId), locale: scope.locale, rpc: scope.get('connection')?.rpc }),
         }, props => h(Picker, { ...props, key: props.sessionId, t })));
       });
     },
