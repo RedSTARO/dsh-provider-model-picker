@@ -293,3 +293,23 @@ test('package display resources and baseline-only bundle are complete', async ()
   assert.doesNotMatch(await load('src/picker.css'), /#[\da-f]{3,8}\b|rgba?\(/i);
   assert.match(await load('icon.svg'), /<svg[^>]+viewBox="0 0 64 64"/);
 });
+
+test('pool routes (~pool:) group into their own pool heading', () => {
+  const columns = buildColumns([group('antigravity', 'Google Antigravity', [
+    model('gemini-4-hydrogen', 'Gemini 4 Hydrogen'),
+    { id: '~pool:gemini-4-hydrogen', name: '账号池 · Gemini 4 Hydrogen' },
+    accountEntry('a@example.com', 'gemini-4-hydrogen', 'a@example.com', 'Gemini 4 Hydrogen'),
+    accountEntry('b@example.com', 'gemini-4-hydrogen', 'b@example.com', 'Gemini 4 Hydrogen'),
+  ])], { poolLabel: '账号池' });
+  assert.equal(columns.length, 1);
+  assert.equal(columns[0].id, 'google');
+  assert.deepEqual(columns[0].providers.map(p => p.name), [
+    'Google Antigravity',
+    '账号池 · Google Antigravity',
+    'a@example.com',
+    'b@example.com',
+  ]);
+  assert.deepEqual(columns[0].providers[1].models.map(m => [m.id, m.name]), [
+    ['~pool:gemini-4-hydrogen', 'Gemini 4 Hydrogen'],
+  ]);
+});

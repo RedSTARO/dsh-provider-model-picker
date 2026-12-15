@@ -21,6 +21,7 @@
     "error.writer": "此会话正被另一个 DSH 实例占用，请关闭该实例后重试。",
     "error.provider": "{name}：{message}",
     "provider.account": "DeepSeek 账户",
+    "provider.pool": "账号池",
     "provider.numbered": "{name}（{index}）",
     "option.aria": "{model}，提供商为 {provider}",
     "effort.label": "推理等级",

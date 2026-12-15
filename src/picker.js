@@ -49,7 +49,7 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
     const groups = React.useMemo(() => state.groups.map(group => ({
       ...group, name: group.id === 'deepseek-account' ? t('provider.account') : group.name,
     })), [state.groups, language, t]);
-    const columns = React.useMemo(() => buildColumns(groups), [groups]);
+    const columns = React.useMemo(() => buildColumns(groups, { poolLabel: t('provider.pool') }), [groups]);
     const choices = React.useMemo(() => flattenColumns(columns), [columns]);
     const currentGroup = groups.find(group => group.id === state.current?.provider);
     const currentModel = currentGroup?.models.find(model => model.id === state.current?.model);
@@ -204,8 +204,10 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
 
     React.useLayoutEffect(() => {
       if (!open) return;
-      const measure = () => {
+      const measure = event => {
         if (!triggerRef.current || !panelRef.current) return;
+        // Scrolling inside the picker never moves its composer anchor.
+        if (event?.type === 'scroll' && event.target instanceof Node && panelRef.current.contains(event.target)) return;
         const viewport = window.visualViewport;
         const next = panelGeometry(triggerRef.current.getBoundingClientRect(), {
           left: viewport?.offsetLeft ?? 0, top: viewport?.offsetTop ?? 0,
@@ -264,8 +266,8 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
       };
     }, [open, close]);
     React.useLayoutEffect(() => {
-      if (open && highlighted) optionRefs.current.get(highlighted)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    }, [open, highlighted]);
+      if (open && position && highlighted) optionRefs.current.get(highlighted)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }, [open, position?.width, highlighted]);
 
     const onPanelKeyDown = event => {
       if (event.nativeEvent.isComposing) return;

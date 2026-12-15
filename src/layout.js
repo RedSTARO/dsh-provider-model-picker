@@ -33,6 +33,7 @@ export function familyOf(group, model) {
  * Routing still uses the original id; only names are cleaned here.
  */
 export const ACCOUNT_MODEL_PREFIX = '~account:';
+export const POOL_MODEL_PREFIX = '~pool:';
 
 export function accountModelOf(model) {
   if (typeof model?.id !== 'string' || !model.id.startsWith(ACCOUNT_MODEL_PREFIX)) return null;
@@ -57,7 +58,28 @@ export function accountModelOf(model) {
   };
 }
 
-export function buildColumns(groups) {
+export function poolModelOf(model) {
+  if (typeof model?.id !== 'string' || !model.id.startsWith(POOL_MODEL_PREFIX)) return null;
+  const rest = model.id.slice(POOL_MODEL_PREFIX.length);
+  if (!rest || rest.includes(':')) return null;
+  let modelId;
+  try {
+    modelId = decodeURIComponent(rest);
+  } catch {
+    return null;
+  }
+  if (!modelId) return null;
+  const name = typeof model.name === 'string' ? model.name : '';
+  const marker = name.indexOf(' · ');
+  return {
+    modelId,
+    label: marker > 0 ? name.slice(0, marker) : null,
+    name: marker > 0 ? name.slice(marker + 3) : model.name,
+  };
+}
+
+export function buildColumns(groups, options = {}) {
+  const poolLabel = options.poolLabel;
   const families = new Map();
   // Keep DSH's official routes first without changing any model's catalog order.
   const priority = id => id === 'deepseek-account' ? 0 : id === 'deepseek-official' ? 1 : 2;
@@ -67,12 +89,19 @@ export function buildColumns(groups) {
     const split = new Map();
     for (const model of group.models) {
       const account = accountModelOf(model);
+      const pool = account ? null : poolModelOf(model);
       // Family comes from the routed model, never from an account alias prefix.
       const family = account
         ? familyOf(group, { id: account.modelId, name: account.name })
-        : familyOf(group, model);
-      if (!split.has(family)) split.set(family, { base: [], accounts: new Map() });
+        : pool
+          ? familyOf(group, { id: pool.modelId, name: pool.name })
+          : familyOf(group, model);
+      if (!split.has(family)) split.set(family, { base: [], pool: [], accounts: new Map() });
       const bucket = split.get(family);
+      if (pool) {
+        bucket.pool.push({ model: { ...model, name: pool.name }, label: pool.label });
+        continue;
+      }
       if (!account) {
         bucket.base.push(model);
         continue;
@@ -88,6 +117,13 @@ export function buildColumns(groups) {
       if (!families.has(family)) families.set(family, { id: family, providers: [] });
       const providers = families.get(family).providers;
       if (bucket.base.length) providers.push({ key: group.id, id: group.id, name: group.name, account: null, models: bucket.base });
+      if (bucket.pool.length) {
+        const heading = poolLabel || bucket.pool.find(item => item.label)?.label || 'Account Pool';
+        providers.push({
+          key: `${group.id}\u0000~pool`, id: group.id, name: `${heading} · ${group.name || group.id}`,
+          account: `${group.id}\u0000~pool`, isPool: true, models: bucket.pool.map(item => item.model),
+        });
+      }
       for (const entry of bucket.accounts.values()) {
         providers.push({ key: entry.key, id: group.id, name: entry.name, account: entry.key, models: entry.models });
       }

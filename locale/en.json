@@ -21,6 +21,7 @@
     "error.writer": "This session is in use by another DSH instance. Close that instance and try again.",
     "error.provider": "{name}: {message}",
     "provider.account": "DeepSeek Account",
+    "provider.pool": "Account Pool",
     "provider.numbered": "{name} ({index})",
     "option.aria": "{model}, provider {provider}",
     "effort.label": "Reasoning effort",

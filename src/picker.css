@@ -394,6 +394,27 @@
 @keyframes pmc-spin { to { transform: rotate(360deg); } }
 
 @media (pointer: coarse) {
+  /* Fit whole columns to the actual scrollport, including split-screen views. */
+  .pmc-columns {
+    container-type: inline-size;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+  .pmc-columns::-webkit-scrollbar { display: none; }
+  .pmc-columns > .pmc-column { scroll-snap-align: start; scroll-snap-stop: always; }
+  .pmc-column-body { overscroll-behavior: auto contain; scroll-padding-top: 22px; }
+  @container (width < 456px) {
+    .pmc-columns > .pmc-column { flex-basis: 100%; }
+  }
+  @container (456px <= width < 684px) {
+    .pmc-columns > .pmc-column { flex-basis: 50%; }
+  }
+  @container (684px <= width < 912px) {
+    .pmc-columns > .pmc-column { flex-basis: calc(100% / 3); }
+  }
+  @container (width >= 912px) {
+    .pmc-columns > .pmc-column { flex-basis: 25%; }
+  }
   .pmc-model { min-height: 40px; }
   .pmc-track { height: 32px; }
   .pmc-icon-button { width: 30px; height: 30px; }
