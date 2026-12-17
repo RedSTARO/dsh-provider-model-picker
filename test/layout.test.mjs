@@ -268,6 +268,34 @@ test('selector does not redeclare the native label child and disposes its regist
   assert.equal(removals, 1);
 });
 
+test('compact composer uses a bounded current model name instead of an icon', async () => {
+  const artifact = await readFile(new URL('../client.js', import.meta.url), 'utf8');
+  // Check the shipped Client artifact, not just the editable style file.
+  const css = JSON.parse(artifact.match(/const CSS = (.+);\n/)[1]);
+  const compact = css.match(/\.pmc-trigger-text-compact\s*\{([^}]+)\}/)?.[1];
+  assert.ok(compact, 'the compact model label has its own style rule');
+  assert.match(compact, /display:\s*var\(--dsh-composer-model-icon-display,\s*none\)/);
+  assert.match(compact, /max-inline-size:\s*min\(16ch,\s*25cqi\)/);
+  assert.match(css, /\.pmc-trigger-text,\s*\.pmc-trigger-effort\s*\{[^}]*text-overflow:\s*ellipsis/);
+  assert.match(css, /\.pmc-trigger-text-full,\s*\.pmc-trigger-effort\s*\{[^}]*display:\s*var\(--dsh-composer-model-text-display,\s*block\)/);
+  assert.match(css, /\.pmc-model\[aria-checked="true"\] \.pmc-model-name\s*\{[^}]*white-space:\s*normal/);
+  assert.match(artifact, /const compactLabel = currentChoice\?\.model\.name \|\| label/);
+  assert.match(artifact, /className: 'pmc-trigger-text pmc-trigger-text-full' \}, label/);
+  assert.match(artifact, /className: 'pmc-trigger-text pmc-trigger-text-compact' \}, compactLabel/);
+  assert.doesNotMatch(artifact, /\bpmc-trigger-icon\b/);
+});
+
+test('compact composer retains model and account-pool badges with bounded one-line labels', async () => {
+  const artifact = await readFile(new URL('../client.js', import.meta.url), 'utf8');
+  const css = JSON.parse(artifact.match(/const CSS = (.+);\n/)[1]);
+  assert.match(css, /\.pmc-badge\s*\{\s*display:\s*inline-block;[^}]*white-space:\s*nowrap;[^}]*text-overflow:\s*ellipsis/);
+  assert.doesNotMatch(css, /\.pmc-trigger[^{}]*\.pmc-(?:badge|pool-tag)\s*\{[^}]*\bdisplay\s*:/, 'badges must not inherit the hide-text rule');
+  assert.match(css, /\.pmc-trigger > \.pmc-badge\s*\{[^}]*flex:\s*0 1 auto;[^}]*max-width:\s*min\(96px,\s*22cqi\)/);
+  assert.match(css, /\.pmc-trigger > \.pmc-pool-tag\s*\{[^}]*max-width:\s*min\(154px,\s*28cqi\)/);
+  assert.match(artifact, /poolTag\(currentProvider, true\),\s*badge\(currentModel, currentBadge\),\s*h\('span', \{ className: 'pmc-trigger-text pmc-trigger-text-full'/);
+  assert.match(artifact, /'aria-label': \[aria, currentBadge, effortName\]/);
+});
+
 test('package display resources and baseline-only bundle are complete', async () => {
   const root = new URL('../', import.meta.url);
   const load = async path => readFile(new URL(path, root), 'utf8');

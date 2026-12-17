@@ -54,7 +54,8 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
     const currentGroup = groups.find(group => group.id === state.current?.provider);
     const currentModel = currentGroup?.models.find(model => model.id === state.current?.model);
     const currentKey = currentModel ? modelKey(currentGroup.id, currentModel.id) : null;
-    const currentProvider = choices.find(choice => choice.key === currentKey)?.provider;
+    const currentChoice = choices.find(choice => choice.key === currentKey);
+    const currentProvider = currentChoice?.provider;
     const running = props.useSession(session => session.running);
     const [served, setServed] = React.useState(null);
     const poolKey = currentProvider?.isPool && !unavailable ? currentKey : null;
@@ -99,8 +100,8 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
       if (typeof text === 'string') return text;
       return text?.[language] ?? text?.[language.split('-')[0]] ?? text?.en ?? '';
     };
-    const badge = model => model?.badge
-      ? h('span', { className: 'pmc-badge', 'data-tone': model.badge.tone }, resolveText(model.badge.text))
+    const badge = (model, text) => text && model?.badge
+      ? h('span', { className: 'pmc-badge', 'data-tone': model.badge.tone, 'aria-hidden': true }, text)
       : null;
     const poolTag = (provider, selected) => provider?.isPool
       ? h('span', { className: 'pmc-badge pmc-pool-tag', 'data-tone': 'info', 'aria-hidden': true, title: selected && account || undefined }, poolTagText(t('provider.pool'), selected ? account : null))
@@ -321,8 +322,11 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
       }
     };
     if (unavailable) return null;
-    const label = currentModel?.name ?? t('trigger.select');
+    const label = currentModel?.name || t('trigger.select');
+    // Use the option's model name without the account/pool prefix when space is tight.
+    const compactLabel = currentChoice?.model.name || label;
     const source = currentProvider ? routeLabel(currentProvider, true) : currentGroup?.name;
+    const currentBadge = resolveText(currentModel?.badge?.text);
     const aria = currentModel ? t('trigger.aria', { model: label, provider: source }) : t('trigger.select');
     const errors = [
       shownError ? h('div', { key: 'error', className: 'pmc-error', role: 'alert' }, shownError) : null,
@@ -370,11 +374,13 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
                   const key = modelKey(provider.id, model.id);
                   const selected = key === currentKey;
                   const pending = state.pending?.provider === provider.id && state.pending?.model === model.id;
+                  const source = routeLabel(provider, selected);
+                  const tag = resolveText(model.badge?.text);
                   return h('button', {
                     type: 'button', role: 'radio', 'aria-checked': selected, className: 'pmc-model', key,
                     'data-pmc-option': key, 'data-highlighted': key === highlighted, disabled,
-                    'aria-label': t('option.aria', { model: model.name, provider: routeLabel(provider, selected) }),
-                    title: `${model.name}\n${routeLabel(provider, selected)}${model.description ? `\n${model.description}` : ''}`,
+                    'aria-label': [t('option.aria', { model: model.name, provider: source }), tag].filter(Boolean).join(' · '),
+                    title: [model.name, source, tag, model.description].filter(Boolean).join('\n'),
                     tabIndex: key === highlighted ? 0 : -1,
                     ref: node => { if (node) optionRefs.current.set(key, node); else optionRefs.current.delete(key); },
                     onFocus: () => setActiveKey(key),
@@ -382,7 +388,7 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
                   },
                     h('span', { className: 'pmc-model-name' }, model.name),
                     poolTag(provider, selected),
-                    badge(model),
+                    badge(model, tag),
                     h('span', { className: 'pmc-check' }, pending ? spinner() : selected ? checkIcon() : null),
                   );
                 }),
@@ -428,8 +434,8 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
       h('button', {
         ref: triggerRef, type: 'button', className: 'pmc-trigger', disabled: locked || busy,
         'data-selection-focus': suppressRing ? 'true' : undefined,
-        title: [label, source, effortName].filter(Boolean).join(' · '),
-        'aria-label': [aria, effortName].filter(Boolean).join(' · '), 'aria-haspopup': 'dialog', 'aria-expanded': open,
+        title: [label, source, currentBadge, effortName].filter(Boolean).join(' · '),
+        'aria-label': [aria, currentBadge, effortName].filter(Boolean).join(' · '), 'aria-haspopup': 'dialog', 'aria-expanded': open,
         'aria-controls': open ? `${id}-panel` : undefined,
         onBlur: () => setSuppressRing(false),
         onClick: () => open ? close(true) : show(),
@@ -439,10 +445,10 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
           if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); show(); }
         },
       },
-        glyph(['M3 3h6v6H3zM11 3h6v6h-6zM3 11h6v6H3zM11 11h6v6h-6z'], 'pmc-trigger-icon'),
         poolTag(currentProvider, true),
-        currentModel ? badge(currentModel) : null,
-        h('span', { className: 'pmc-trigger-text' }, currentModel ? currentModel.name : label),
+        badge(currentModel, currentBadge),
+        h('span', { className: 'pmc-trigger-text pmc-trigger-text-full' }, label),
+        h('span', { className: 'pmc-trigger-text pmc-trigger-text-compact' }, compactLabel),
         effortName ? h('span', { className: 'pmc-trigger-effort' }, effortName) : null,
         busy ? spinner() : glyph(['M6 8l4 4 4-4'], 'pmc-chevron', { 'data-open': open }),
       ),

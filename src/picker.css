@@ -31,15 +31,32 @@
 .pmc-trigger:focus-visible:not([data-selection-focus]) { box-shadow: 0 0 0 2px var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); }
 .pmc-trigger:disabled { color: var(--dsw-alias-label-dimmed); cursor: default; }
 .pmc-trigger-text, .pmc-trigger-effort {
-  display: var(--dsh-composer-model-text-display, block);
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+.pmc-trigger-text-full, .pmc-trigger-effort { display: var(--dsh-composer-model-text-display, block); }
+/* Use the host's compact seat for a bounded name instead of an icon. The
+   composer's row is an inline-size container, even beside an open sidebar. */
+.pmc-trigger-text-compact {
+  display: var(--dsh-composer-model-icon-display, none);
+  max-inline-size: 16ch;
+  max-inline-size: min(16ch, 25cqi);
+}
 .pmc-trigger-effort { flex-shrink: 1000; color: var(--dsw-alias-label-caption); }
-.pmc-trigger-icon { display: var(--dsh-composer-model-icon-display, none); flex: none; }
-.pmc-trigger .pmc-pool-tag { display: var(--dsh-composer-model-text-display, inline-block); max-width: min(154px, 42%); }
+/* Keep both kinds of tag visible in compact mode, but let long text shrink
+   alongside the model name instead of taking over the composer. */
+.pmc-trigger > .pmc-badge {
+  box-sizing: border-box;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: min(96px, 22cqi);
+}
+.pmc-trigger > .pmc-pool-tag {
+  max-width: min(154px, 42%);
+  max-width: min(154px, 28cqi);
+}
 .pmc-model .pmc-pool-tag { max-width: min(154px, 46%); }
 .pmc-chevron { flex: none; color: var(--dsw-alias-label-caption); transition: transform 120ms ease; }
 .pmc-chevron[data-open="true"] { transform: rotate(180deg); }
@@ -211,6 +228,8 @@
 .pmc-model:focus-visible { background: var(--dsw-alias-interactive-bg-hover); outline: none; }
 .pmc-model:disabled { color: var(--dsw-alias-label-dimmed); cursor: default; }
 .pmc-model-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* Opening the picker reveals the full selected name on touch, too. */
+.pmc-model[aria-checked="true"] .pmc-model-name { white-space: normal; overflow-wrap: anywhere; }
 .pmc-check {
   display: grid;
   flex: 0 0 14px;
@@ -425,6 +444,11 @@
   .pmc-meta { display: none; }
   .pmc-column { flex-basis: min(228px, calc(100vw - 34px)); }
   .pmc-trigger { max-width: 240px; }
+}
+@container (max-width: 400px) {
+  /* Keep the extra tag width from crowding speed, voice and send. */
+  .pmc-trigger:has(> .pmc-badge) { max-width: 42cqi; }
+  .pmc-trigger > .pmc-badge { padding-inline: 4px; }
 }
 @media (max-height: 420px) {
   .pmc-column-header { min-height: 20px; padding-block: 2px; }

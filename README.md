@@ -5,6 +5,7 @@ DSH `0.2.2-rc.1` 的本地 UI 插件。点击输入框原来的模型入口直�
 ## 行为
 
 - 没有搜索框。模型厂商横向排列，同一厂商的多个提供商纵向分组；每栏独立纵向滚动，提供商标题吸顶，窄窗口横向滚动，弹层限制在可见视口内。
+- 输入栏变窄时，模型按钮保留当前模型名和已有的模型标签、账号池标签，文字过长时用省略号；打开面板可看完整模型名，以及模型支持的推理等级。
 - 只有多家提供商的栏才显示提供商标题；栏名已经说明提供商时不重复。
 - 与 `dsh-plugin-subscriptions` 的独立账户路由联调：该插件用保留的 `~account:<账户>:<模型>` 模型 ID 注册每个账户的独立入口，并在显示名前加 `<账户别名> · `。本插件把这些入口按账户拆成独立的提供商分组，账户别名成为分组标题，模型行去掉重复前缀；选择仍提交原来的账户路由模型 ID，不改变该插件的路由、凭据或模型发现。
 - 推理等级位于模型选择器下方：轨道按当前模型公开的等级等距分布，拖动或点击轨道吸附到最近的等级，松开后提交；提交过程中滑块禁用，选择完成后轨道与配置同步，失败则回到原等级。
@@ -28,6 +29,8 @@ JavaScript syntax, package resources, classification, provider isolation, select
 ## English
 
 A local selector replacement for DSH `0.2.2-rc.1`. Model makers are arranged horizontally; each column contains vertically stacked provider groups and model rows. The panel is drawn with DeepSeek Harness's menu material, radius, typography and state colors, and reasoning effort is a slider below the model list.
+
+In a narrow composer, the trigger keeps the model name and any model or account-pool badges, truncating long text as needed. Open the picker to see the full selected name and, when supported, its reasoning level.
 
 There is no search field. Identical model names on separate routes remain independent, using the exact provider/model pair and that route's reasoning metadata. Provider headings pin while a column scrolls and appear only when the column holds more than one provider. Routes from `dsh-plugin-subscriptions` independent accounts (`~account:<account>:<model>` model IDs, `<alias> · ` display prefixes) are split into their own provider group named by the account alias, with the repeated prefix removed from the model rows; the original account route ID is still what gets submitted. The slider uses the current model's advertised levels, adds a provider-default position only when the route declares no default, commits on release and rolls back on failure. The shared DSH directory keeps selections synchronized with `/model` and leaves routing and credentials unchanged. Disable this bundle to restore the shipped selector. The replacement includes the effort slider; third-party sliders that hook the native selector do not appear in this entry.
 
