@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Provider model columns",
-    "description": "Shows model makers side by side, one vertical provider list per maker, with reasoning effort adjusted by the slider below the model list."
+    "description": "Pick models by maker and provider, remember reasoning effort for each route and toggle the shared task board directly in the picker."
   },
   "ui": {
     "trigger.select": "Select model",
@@ -10,11 +10,12 @@
     "panel.columns": "Models by maker and provider",
     "action.close": "Close model picker",
     "action.reload": "Reload models",
+    "action.previous": "Previous model family",
+    "action.next": "Next model family",
     "status.loading": "Loading models…",
     "status.selecting": "Applying selection…",
     "status.results": "{models} models · {sources} sources",
     "status.empty": "No models available.",
-    "status.scroll": "Scroll sideways for more providers",
     "error.action": "Could not select model: {message}",
     "error.noResult": "The model selection returned no result.",
     "error.load": "Could not load models: {message}",
@@ -26,6 +27,13 @@
     "option.aria": "{model}, provider {provider}",
     "effort.label": "Reasoning effort",
     "effort.default": "Provider default",
+    "board.title": "Shared task board",
+    "board.description": "Toggle agent teamwork. Shared tasks appear in the Session panel. Enabling teamwork may increase token usage.",
+    "board.warning": "Disable agent teamwork? Tasks are kept, but cache reuse may drop and token usage may increase.",
+    "board.cancel": "Cancel",
+    "board.confirm": "Disable",
+    "board.failed": "Could not confirm the teamwork setting was saved: {message}",
+    "board.noResult": "The service returned no result.",
     "family.deepseek": "DeepSeek",
     "family.anthropic": "Anthropic",
     "family.openai": "GPT",

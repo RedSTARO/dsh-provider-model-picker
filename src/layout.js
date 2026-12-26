@@ -20,6 +20,13 @@ export function poolTagText(pool, label) {
   return name ? `${pool} · ${name}` : pool;
 }
 
+// A routed pool can already include the localized prefix. The heading and
+// trigger each show a single badge, regardless of which pool format is used.
+export function providerTitle(provider, poolLabel) {
+  const prefix = `${poolLabel} · `;
+  return provider.isPool && provider.name.startsWith(prefix) ? provider.name.slice(prefix.length) : provider.name;
+}
+
 export function familyOf(group, model) {
   // Prefer the exact model over a reseller's name, which may cover several makers.
   for (const text of [model.id, model.name, group.name, group.id.startsWith('~') ? '' : group.id]) {
@@ -181,10 +188,54 @@ export function moveHighlight(choices, activeKey, horizontal, vertical) {
   return local[(row + vertical + local.length) % local.length].key;
 }
 
-export function selectionFor(provider, model, current) {
+// One preference per exact route, shared by this browser's pickers. Read on
+// selection, never on render: opening an old session must not change its model.
+export function createEffortMemory(getStorage = () => window.localStorage) {
+  const prefix = 'local-provider-model-picker:effort:';
+  const unsaved = new Map();
+  const get = key => {
+    if (unsaved.has(key)) return unsaved.get(key);
+    try {
+      const value = getStorage().getItem(prefix + key);
+      // Effort IDs are nonempty. An empty value records an explicit reset,
+      // distinct from a route the user has never configured on this device.
+      return value === '' ? null : value ?? undefined;
+    } catch { return undefined; }
+  };
+  const save = (key, effort) => {
+    try {
+      getStorage().setItem(prefix + key, effort ?? '');
+      unsaved.delete(key);
+    } catch {
+      // Storage can be blocked or full. Keep even a reset for this page.
+      unsaved.set(key, effort ?? null);
+    }
+  };
+  return { get, save };
+}
+
+export function selectionFor(provider, model, current, remembered) {
   const same = current?.provider === provider && current?.model === model.id;
-  const reasoningEffort = same ? current.reasoningEffort ?? model.reasoning?.defaultEffort : model.reasoning?.defaultEffort;
+  const supported = model.reasoning?.efforts?.some(level => level.id === remembered);
+  const preferred = same ? current.reasoningEffort : supported ? remembered : undefined;
+  const reasoningEffort = preferred ?? model.reasoning?.defaultEffort;
   return { provider, model: model.id, ...(reasoningEffort === undefined ? {} : { reasoningEffort }) };
+}
+
+export async function selectAndRemember(controller, memory, selection, current, currentModel) {
+  const result = await controller.select(selection);
+  if (!result?.ok || !current || !currentModel) return result;
+  const key = modelKey(current.provider, current.model);
+  if (current.provider === selection.provider && current.model === selection.model) {
+    // Slider change, including a return to the provider default.
+    memory.save(key, selection.reasoningEffort);
+  } else if (current.reasoningEffort !== undefined && current.reasoningEffort !== currentModel.reasoning?.defaultEffort
+    && currentModel.reasoning?.efforts?.some(level => level.id === current.reasoningEffort) && memory.get(key) === undefined) {
+    // Seed an existing session's explicit level on first departure, without
+    // overwriting a choice already made in another session.
+    memory.save(key, current.reasoningEffort);
+  }
+  return result;
 }
 
 /**
@@ -211,21 +262,51 @@ export function effortPercent(index, count) {
   return Math.max(0, Math.min(100, index / (count - 1) * 100));
 }
 
-// One menu-scale ladder: 4px card padding, 36px header, 26px column header,
-// 22px provider heading, 34px rows, the effort slider block and error pills.
-// `headingHidden` drops a heading the column already names for that provider.
-export function desiredPanelHeight(columns, hasEffort, hasError, headingHidden) {
-  const rows = Math.max(0, ...columns.map(column => 26 + column.providers.reduce(
-    (height, group) => height + (headingHidden?.(group, column) ? 0 : 22) + group.models.length * 34, 0) + 6));
-  const chrome = 8 + 36 + (hasEffort ? 60 : 0) + (hasError ? 26 : 0);
-  return Math.min(540, Math.max(240, rows + chrome));
+// Choosing a model alone is not a request. Wait for its projection before
+// deciding whether turning off teamwork needs the user's confirmation.
+export function teamToggleAction(enabled, lastUsed) {
+  if (lastUsed === undefined) return null;
+  if (!enabled) return 'enable';
+  return lastUsed === null ? 'disable' : 'confirm';
+}
+
+// Show whole maker columns even at intermediate window sizes. On a phone
+// the maker strip takes the place of the individual column headings.
+export function visibleColumns(width, count) {
+  return Math.max(1, Math.min(count, 4, Math.floor(width / 232)));
+}
+
+export function firstVisibleColumn(scrollLeft, width, count, visible) {
+  if (width <= 0) return 0;
+  return Math.max(0, Math.min(count - visible, Math.round(scrollLeft * visible / width)));
+}
+
+// Each segment needs enough space for an unambiguous label. Unusually long
+// names and large catalogs use the continuous track with one value instead.
+export function effortFits(positions, width) {
+  if (!positions.length || positions.length > 6) return false;
+  const cell = width / positions.length;
+  return cell >= 44 && positions.every(({ name }) => {
+    const units = Array.from(name ?? '').reduce((total, ch) => total + (ch.codePointAt(0) > 255 ? 12 : 6.2), 0);
+    return units + 10 <= cell;
+  });
+}
+
+// Horizontal footer controls share one row, stacking on narrow panels.
+export function desiredPanelHeight(columns, hasEffort, hasError, headingHidden, hasBoard = false, narrow = false, coarse = false) {
+  const row = coarse ? 44 : 36;
+  const rows = Math.max(0, ...columns.map(column => Math.max(72, column.providers.reduce(
+    (height, group, index) => height + (index ? 6 : 0) + (headingHidden?.(group, column) ? 0 : 28) + group.models.length * row, 0) + 8)));
+  const footer = narrow && hasEffort ? (coarse ? 101 : 87) : hasEffort || hasBoard ? row + 20 : 0;
+  const chrome = 52 + footer + (hasError ? 36 : 0);
+  return Math.min(540, Math.max(240, rows + (narrow ? row + 4 : 36) + chrome));
 }
 
 export function panelGeometry(anchor, viewport, columnCount, desiredHeight) {
   const margin = 12;
   const availableWidth = Math.max(0, viewport.width - margin * 2);
   const availableHeight = Math.max(0, viewport.height - margin * 2);
-  const width = Math.min(Math.max(288, columnCount * 232 + 8), availableWidth);
+  const width = Math.min(Math.max(352, Math.min(columnCount, 4) * 256), availableWidth);
   const above = anchor.top - viewport.top - margin - 8;
   const height = Math.min(desiredHeight, availableHeight, above >= 220 ? above : availableHeight);
   const clamp = (value, low, high) => Math.max(low, Math.min(value, high));

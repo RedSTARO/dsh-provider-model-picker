@@ -2,8 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, stat } from 'node:fs/promises';
 import vm from 'node:vm';
-import { poolTagText } from '../src/layout.js';
-import { buildColumns, countSources, desiredPanelHeight, effortPercent, effortPositions, familyOf, flattenColumns, modelKey, moveHighlight, panelGeometry, selectionFor } from '../src/layout.js';
+import {
+  buildColumns, countSources, createEffortMemory, desiredPanelHeight, effortFits, effortPercent, effortPositions,
+  familyOf, firstVisibleColumn, flattenColumns, modelKey, moveHighlight, panelGeometry, poolTagText,
+  providerTitle, selectAndRemember, selectionFor, teamToggleAction, visibleColumns,
+} from '../src/layout.js';
 
 const model = (id, name = id, reasoning) => ({ id, name, ...(reasoning ? { reasoning } : {}) });
 const group = (id, name, models) => ({ id, name, models });
@@ -166,6 +169,72 @@ test('same model keeps effort; another route uses its own default', () => {
   assert.deepEqual(selectionFor('b', model('plain'), current), { provider: 'b', model: 'plain' });
 });
 
+function preferenceStorage() {
+  const entries = new Map();
+  return {
+    getItem: key => entries.get(key) ?? null,
+    setItem: (key, value) => entries.set(key, String(value)),
+  };
+}
+
+test('a confirmed slider choice survives switching and reopening, isolated by full route', async () => {
+  const storage = preferenceStorage();
+  const memory = createEffortMemory(() => storage);
+  const provider = 'codex';
+  const spec = model(accountId('one', 'gpt'), 'GPT', { defaultEffort: 'medium', efforts: [{ id: 'medium' }, { id: 'high' }] });
+  const current = selectionFor(provider, spec, null);
+  const high = { ...current, reasoningEffort: 'high' };
+  const other = { provider, model: 'plain' };
+  const directory = { select: async selection => ({ ok: true, value: selection }) };
+  assert.equal((await selectAndRemember(directory, memory, high, current, spec)).value, high);
+  await selectAndRemember(directory, memory, other, high, spec);
+  const reopened = createEffortMemory(() => storage);
+  const saved = reopened.get(modelKey(provider, spec.id));
+  assert.deepEqual(selectionFor(provider, spec, other, saved), high);
+  assert.deepEqual(selectionFor(provider, spec, current, saved), current, 'opening a different session preserves its selection');
+  assert.equal(reopened.get(modelKey('another', spec.id)), undefined);
+  for (const id of ['gpt', accountId('two', 'gpt'), '~pool:gpt']) assert.equal(reopened.get(modelKey(provider, id)), undefined);
+  assert.deepEqual(selectionFor(provider, { ...spec, reasoning: { defaultEffort: 'medium', efforts: [{ id: 'medium' }] } }, other, saved), current);
+  assert.deepEqual(selectionFor(provider, model('plain'), high, saved), other);
+});
+
+test('switching away remembers an existing choice, not stale sessions, failed changes or provider defaults', async () => {
+  const storage = preferenceStorage();
+  const memory = createEffortMemory(() => storage);
+  const spec = model('gpt', 'GPT', { efforts: [{ id: 'off' }, { id: 'high' }] });
+  const key = modelKey('a', spec.id);
+  const plain = { provider: 'a', model: 'gpt' };
+  const high = { ...plain, reasoningEffort: 'high' };
+  const off = { ...plain, reasoningEffort: 'off' };
+  const other = { provider: 'b', model: 'gpt' };
+  const select = (next, current, result = { ok: true }) => selectAndRemember({ select: async () => result }, memory, next, current, spec);
+  await select(other, { ...plain, reasoningEffort: 'removed' });
+  assert.equal(memory.get(key), undefined);
+  await select(other, high);
+  assert.equal(memory.get(key), 'high');
+  await select(other, off);
+  await select(off, high, { ok: false });
+  await assert.rejects(selectAndRemember({ select: async () => { throw Error('offline'); } }, memory, off, high, spec), /offline/);
+  assert.equal(memory.get(key), 'high');
+  await select(off, high);
+  assert.deepEqual(selectionFor('a', spec, other, memory.get(key)), off);
+  await select(plain, off);
+  const reopened = createEffortMemory(() => storage);
+  await selectAndRemember({ select: async () => ({ ok: true }) }, reopened, other, high, spec);
+  assert.equal(reopened.get(key), null, 'leaving an old session cannot reseed a reset preference');
+  assert.deepEqual(selectionFor('a', spec, other, reopened.get(key)), plain);
+});
+
+test('unavailable storage does not prevent effort changes or a reset', () => {
+  const memory = createEffortMemory(() => { throw new Error('storage blocked'); });
+  const key = modelKey('a', 'gpt');
+  assert.equal(memory.get(key), undefined);
+  memory.save(key, 'high');
+  assert.equal(memory.get(key), 'high');
+  memory.save(key, undefined);
+  assert.equal(memory.get(key), null);
+});
+
 test('empty catalog has no synthetic options', () => {
   assert.deepEqual(buildColumns([]), []);
   assert.deepEqual(buildColumns([group('empty', 'Empty', [])]), []);
@@ -207,6 +276,32 @@ test('effort progress spans the track for any level count', () => {
   assert.equal(effortPercent(9, 5), 100);
 });
 
+test('labeled effort segments fit common routes and give way to the scale before clipping', () => {
+  const steps = ['Low', 'Medium', 'High', 'Extra High'].map(name => ({ name }));
+  assert.equal(effortFits(steps, 320), true);
+  assert.equal(effortFits(steps, 210), false);
+  assert.equal(effortFits([{ name: '提供商默认' }, { name: '高' }], 188), true);
+  assert.equal(effortFits([{ name: '提供商默认' }, { name: '高' }], 110), false);
+  assert.equal(effortFits([...steps, ...steps], 500), false);
+  assert.equal(effortFits([], 320), false);
+});
+
+test('one to four whole columns fit the panel, and swipes resolve to valid maker indices', () => {
+  const anchor = { top: 720, right: 760 };
+  const viewport = { left: 0, top: 0, width: 1600, height: 900 };
+  assert.equal(panelGeometry(anchor, viewport, 9, 380).width, 1024);
+  assert.equal(panelGeometry(anchor, viewport, 1, 380).width, 352);
+  for (const [width, visible] of [[351, 1], [463, 1], [464, 2], [694, 2], [768, 3], [1024, 4]]) {
+    assert.equal(visibleColumns(width, 9), visible);
+    assert.equal(visibleColumns(width, 1), 1);
+    assert.equal(firstVisibleColumn(-3, width, 9, visible), 0);
+    assert.equal(firstVisibleColumn(width * 10, width, 9, visible), 9 - visible);
+    for (let i = 0; i <= 9 - visible; i++) {
+      assert.equal(firstVisibleColumn(Math.round(width * i / visible), width, 9, visible), i);
+    }
+  }
+});
+
 test('panel height follows content between compact and readable bounds', () => {
   const one = buildColumns([group('a', 'A', [model('m1', 'M1')])]);
   const many = buildColumns([group('a', 'A', Array.from({ length: 40 }, (_, index) => model(`m${index}`, `M ${index}`)))]);
@@ -218,8 +313,13 @@ test('panel height follows content between compact and readable bounds', () => {
 });
 
 test('a provider heading the column already names costs no height', () => {
-  const tall = buildColumns([group('a', 'A', Array.from({ length: 10 }, (_, index) => model(`m${index}`, `M ${index}`)))]);
-  assert.equal(desiredPanelHeight(tall, false, false, () => true), desiredPanelHeight(tall, false, false) - 22);
+  const tall = buildColumns([group('a', 'A', Array.from({ length: 6 }, (_, index) => model(`m${index}`, `M ${index}`)))]);
+  assert.equal(desiredPanelHeight(tall, false, false, () => true), desiredPanelHeight(tall, false, false) - 28);
+  const wide = desiredPanelHeight(tall, true, false);
+  assert.equal(desiredPanelHeight(tall, true, false, undefined, true), wide, 'the board and effort share the desktop bar');
+  const narrow = desiredPanelHeight(tall, true, false, undefined, true, true);
+  assert.ok(narrow > wide);
+  assert.ok(desiredPanelHeight(tall, true, false, undefined, true, true, true) > narrow);
 });
 
 test('popup geometry stays inside desktop, laptop and mobile visual viewports', () => {
@@ -227,6 +327,8 @@ test('popup geometry stays inside desktop, laptop and mobile visual viewports', 
     { left: 0, top: 0, width: 1920, height: 1078 },
     { left: 0, top: 0, width: 1093, height: 566 },
     { left: 0, top: 0, width: 640, height: 480 },
+    { left: 0, top: 0, width: 375, height: 812 },
+    { left: 0, top: 0, width: 812, height: 375 },
     { left: 0, top: 140, width: 390, height: 280 },
   ]) {
     for (const count of [0, 1, 4, 9]) {
@@ -240,7 +342,25 @@ test('popup geometry stays inside desktop, laptop and mobile visual viewports', 
   }
 });
 
-test('selector does not redeclare the native label child and disposes its registrations', async () => {
+test('the picker footer toggles teamwork in place without a second page or task list', async () => {
+  const artifact = await readFile(new URL('../client.js', import.meta.url), 'utf8');
+  assert.match(artifact, /className: 'pmc-footer'[\s\S]*h\(EffortControl,[\s\S]*role: 'switch'/);
+  assert.match(artifact, /className: 'pmc-model pmc-team-switch', role: 'switch'/);
+  assert.match(artifact, /'aria-checked': teamEnabled/);
+  assert.match(artifact, /useProjection\?\.\('agentTeam', team => team\?\.enabled\)/);
+  assert.doesNotMatch(artifact, /setPane\(|pmc-board-(?:entry|body)|pmc-tasks|boardTasks\(/);
+});
+
+test('the Team switch waits for history and requires confirmation only after a request', () => {
+  assert.equal(teamToggleAction(true, undefined), null);
+  assert.equal(teamToggleAction(false, undefined), null);
+  assert.equal(teamToggleAction(false, null), 'enable');
+  assert.equal(teamToggleAction(true, null), 'disable');
+  assert.equal(teamToggleAction(false, { model: 'gpt' }), 'enable');
+  assert.equal(teamToggleAction(true, { model: 'gpt' }), 'confirm');
+});
+
+test('selector respects native slot ownership and binds the optional teamwork Remote to each Session', async () => {
   let descriptor;
   const source = await readFile(new URL('../client.js', import.meta.url), 'utf8');
   vm.runInNewContext(source, { window: { __ModuleLoader__: { load: value => { descriptor = value; } } } });
@@ -249,13 +369,15 @@ test('selector does not redeclare the native label child and disposes its regist
     return { createElement() { throw new Error('No UI rendering in these registration tests'); } };
   });
   const effects = [];
+  const calls = [];
+  const services = { modelDirectories: { directoryFor: id => ({ id }) } };
   let declaration;
   let removals = 0;
   const ctx = {
     effect(start) { const dispose = start(); effects.push(dispose); return dispose; },
     locale: { register(ns, dictionaries) { assert.equal(ns, 'local-provider-model-picker'); assert.ok(dictionaries.en); return () => {}; }, bind: () => () => '' },
     inject(dependencies, install) { assert.ok(dependencies.includes('modelDirectories')); install(ctx); },
-    get: name => name === 'modelDirectories' ? { directoryFor() {} } : undefined,
+    get: name => services[name],
     slots: {
       inject(name, install) { assert.equal(name, 'conversation.input.model'); effects.push(install()); },
       register(options, component) { declaration = options; assert.equal(typeof component, 'function'); return () => { removals++; }; },
@@ -264,6 +386,19 @@ test('selector does not redeclare the native label child and disposes its regist
   plugin.apply(ctx);
   assert.equal(declaration.priority, -1000);
   assert.equal(declaration.children, undefined, 'native child declarations have a different owner');
+  const noTeam = declaration.inject('root');
+  assert.equal(noTeam.setTeamEnabled, undefined);
+  assert.equal(noTeam.controller.id, 'root');
+  services['remote.agentTeams'] = { setEnabled: async (...args) => {
+    calls.push(args);
+    return { ok: args[1] };
+  } };
+  const a = declaration.inject('session-a');
+  const b = declaration.inject('session-b');
+  assert.equal(calls.length, 0, 'mounting never toggles the board');
+  assert.equal((await a.setTeamEnabled(true)).ok, true);
+  assert.equal((await b.setTeamEnabled(false)).ok, false);
+  assert.deepEqual(calls, [['session-a', true], ['session-b', false]]);
   for (const dispose of effects.reverse()) dispose?.();
   assert.equal(removals, 1);
 });
@@ -309,6 +444,10 @@ test('package display resources and baseline-only bundle are complete', async ()
     assert.ok(locale.meta.description.length > 20);
     assert.ok(!Object.keys(locale.ui).some(key => key.startsWith('search.')), 'the search field was removed');
     assert.ok(locale.ui['effort.label']);
+    assert.ok(locale.ui['action.previous'] && locale.ui['action.next']);
+    for (const key of ['title', 'description', 'confirm', 'cancel', 'warning', 'failed', 'noResult']) {
+      assert.ok(locale.ui[`board.${key}`]);
+    }
   }
   const artifact = await load('client.js');
   assert.match(artifact, /id: "@local\/provider-model-picker"/);
@@ -318,6 +457,7 @@ test('package display resources and baseline-only bundle are complete', async ()
   assert.ok(!/search\.(placeholder|clear)/.test(artifact), 'no search strings remain');
   assert.match(artifact, /className: 'pmc-effort'/, 'the effort slider sits below the model selector');
   assert.match(artifact, /className: 'pmc-range'/);
+  assert.match(artifact, /effortMemory\.get\(choice\.key\)/);
   assert.match(artifact, /data-selection-focus/);
   assert.doesNotMatch(await load('src/picker.css'), /#[\da-f]{3,8}\b|rgba?\(/i);
   assert.match(await load('icon.svg'), /<svg[^>]+viewBox="0 0 64 64"/);
@@ -327,6 +467,17 @@ test('only a confirmed account extends the pool badge, using a compact email or 
   assert.equal(poolTagText('账号池', null), '账号池');
   assert.equal(poolTagText('账号池', 'alice@example.org'), '账号池 · alice');
   assert.equal(poolTagText('账号池', '工作号'), '账号池 · 工作号');
+});
+
+test('a pool is marked once in the heading without changing account aliases', () => {
+  const [column] = buildColumns([group('codex', 'ChatGPT', [
+    model('~pool:gpt-6', '账号池 · GPT 6'),
+    accountEntry('one', 'gpt-6', 'Work', 'GPT 6'),
+  ])], { poolLabel: '账号池' });
+  assert.equal(providerTitle(column.providers[0], '账号池'), 'ChatGPT');
+  assert.equal(providerTitle(column.providers[1], '账号池'), 'Work');
+  assert.equal(providerTitle({ name: '账号池 · 私人', isPool: false }, '账号池'), '账号池 · 私人');
+  assert.equal(providerTitle({ name: 'Account Pool · ChatGPT', isPool: true }, 'Account Pool'), 'ChatGPT');
 });
 
 test('native pool tag follows only the shared model without adding a route or replacing an existing badge', () => {

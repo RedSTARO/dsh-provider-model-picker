@@ -8,13 +8,72 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
     strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true, className, ...extra,
   }, ...paths.map((d, index) => h('path', { key: index, d })));
   const closeIcon = () => glyph(['M5 5l10 10M15 5L5 15']);
-  const checkIcon = () => glyph(['M4 10l4 4 8-8']);
+  const checkIcon = () => glyph(['M4 10l4 4 8-8'], 'pmc-tick', { strokeWidth: 2 });
+  const layersIcon = () => glyph(['M2 6l8-4 8 4-8 4z', 'M2 10l8 4 8-4', 'M2 14l8 4 8-4']);
+  const effortIcon = () => glyph(['M3 15a8 8 0 1 1 14 0', 'M10 12l4-5', 'M4 15h12']);
+  const boardIcon = () => glyph(['M4 3h12a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 16 17H4a1.5 1.5 0 0 1-1.5-1.5v-11A1.5 1.5 0 0 1 4 3Z', 'M6.5 6.5v6m3.5-6v3.5m3.5-3.5v5']);
   const spinner = () => h('span', { className: 'pmc-spinner', 'aria-hidden': true });
-  const copy = text => text ?? '';
   const focus = ref => ref.current?.focus({ preventScroll: true });
 
+  // Keep the native range for dragging, keyboard input and accessibility. A
+  // thumb one cell wide puts the native stops at the centers of the labels.
+  function EffortControl({ positions, index, disabled, id, t, setDraft, commit, schedule }) {
+    const track = React.useRef(null);
+    const dragging = React.useRef(false);
+    const [width, setWidth] = React.useState(0);
+    React.useLayoutEffect(() => {
+      const node = track.current;
+      const measure = () => setWidth(node.clientWidth);
+      measure();
+      if (typeof ResizeObserver === 'undefined') return;
+      const observer = new ResizeObserver(measure);
+      observer.observe(node);
+      return () => observer.disconnect();
+    }, []);
+    const count = positions.length;
+    const value = positions[index];
+    const segmented = count > 1 && effortFits(positions, width - 6);
+    const progress = `${effortPercent(index, count)}%`;
+    return h('div', { className: 'pmc-effort' },
+      h('span', { id: `${id}-effort-label`, className: 'pmc-setting-label' }, effortIcon(), t('effort.label')),
+      h('div', { ref: track, className: 'pmc-effort-control', 'data-disabled': disabled },
+        count === 1 ? h('span', { className: 'pmc-value', title: value.description }, value.name) : h('div', {
+          className: segmented ? 'pmc-segments' : 'pmc-track',
+          style: { '--pmc-count': count, '--pmc-index': index, '--pmc-progress': progress },
+        },
+          segmented ? positions.map((position, i) => h('span', {
+            key: position.effort ?? '', className: 'pmc-step', 'aria-hidden': true, 'data-active': i === index,
+          }, position.name)) : h('span', { className: 'pmc-rail', 'aria-hidden': true },
+            ...positions.map((position, i) => h('span', {
+              key: position.effort ?? '', className: 'pmc-dot', 'data-filled': i <= index,
+              style: { left: `${effortPercent(i, count)}%` },
+            })),
+            h('span', { className: 'pmc-thumb' }),
+          ),
+          h('input', {
+            id: `${id}-effort`, className: 'pmc-range', type: 'range', min: 0, max: count - 1, step: 1,
+            value: index, disabled, 'aria-labelledby': `${id}-effort-label`, 'aria-valuetext': value.name,
+            style: { '--pmc-hit': segmented ? `${(width - 6) / count}px` : '16px' },
+            title: value.description || value.name,
+            onPointerDown: () => { dragging.current = true; },
+            onInput: event => {
+              setDraft(Number(event.currentTarget.value));
+              // Assistive input may have no keyup. Never time out a slow drag.
+              if (!dragging.current) schedule();
+            },
+            onPointerCancel: () => { dragging.current = false; setDraft(null); },
+            onPointerUp: () => { dragging.current = false; commit(); },
+            onBlur: () => { dragging.current = false; commit(); },
+            onKeyUp: commit,
+          }),
+        ),
+        !segmented && count > 1 ? h('span', { className: 'pmc-value', 'aria-hidden': true, title: value.name }, value.name) : null,
+      ),
+    );
+  }
+
   function Picker(props) {
-    const { controller, locale, t, locked } = props;
+    const { controller, locale, t, locked, effortMemory } = props;
     const store = controller.store;
     const subscribe = React.useCallback(fn => store.subscribe(fn), [store]);
     const snapshot = React.useCallback(() => store.getSnapshot() ?? EMPTY_STATE, [store]);
@@ -23,17 +82,28 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
     const localeSnapshot = React.useCallback(() => locale.getSnapshot(), [locale]);
     const language = React.useSyncExternalStore(localeSubscribe, localeSnapshot, localeSnapshot).active;
     const unavailable = props.useSession(session => session.subagent !== null || session.removed);
+    const listedChild = props.useSessions?.(sessions => sessions.byId?.[props.sessionId]?.origin === 'subagent');
+    const teamEnabled = props.useProjection?.('agentTeam', team => team?.enabled);
+    const lastUsed = props.useProjection?.('modelSelection', selection => selection?.lastUsed);
+    const teamAccess = props.useAccess?.('agentTeams/setEnabled');
+    const hasBoard = !unavailable && !listedChild && teamAccess !== false && !!props.setTeamEnabled && typeof teamEnabled === 'boolean';
+    const teamAction = teamToggleAction(teamEnabled, lastUsed);
     const [open, setOpen] = React.useState(false);
+    const [confirming, setConfirming] = React.useState(false);
+    const [teamSaving, setTeamSaving] = React.useState(false);
+    const [teamFailure, setTeamFailure] = React.useState(null);
     const [activeKey, setActiveKey] = React.useState(null);
     const [error, setError] = React.useState(null);
     const [localBusy, setLocalBusy] = React.useState(false);
     const [position, setPosition] = React.useState(null);
-    const [overflowing, setOverflowing] = React.useState(false);
+    const [firstColumn, setFirstColumn] = React.useState(0);
     const [draftIndex, setDraftIndex] = React.useState(null);
     const [suppressRing, setSuppressRing] = React.useState(false);
     const triggerRef = React.useRef(null);
+    const teamSwitch = React.useRef(null);
     const panelRef = React.useRef(null);
     const columnsRef = React.useRef(null);
+    const makersRef = React.useRef(null);
     const optionRefs = React.useRef(new Map());
     const draftRef = React.useRef(null);
     const commitTimer = React.useRef(null);
@@ -43,14 +113,19 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
     const submitting = React.useRef(false);
     const shouldFocusOption = React.useRef(false);
     const restoreTriggerFocus = React.useRef(false);
+    const pendingFocus = React.useRef(null);
     const id = React.useId();
-    const busy = localBusy || state.pending !== null;
+    const busy = localBusy || teamSaving || state.pending !== null;
     const disabled = locked || unavailable || busy;
     const groups = React.useMemo(() => state.groups.map(group => ({
       ...group, name: group.id === 'deepseek-account' ? t('provider.account') : group.name,
     })), [state.groups, language, t]);
     const columns = React.useMemo(() => buildColumns(groups, { poolLabel: t('provider.pool') }), [groups]);
     const choices = React.useMemo(() => flattenColumns(columns), [columns]);
+    const visible = visibleColumns(position?.width ?? 0, columns.length);
+    const overflow = columns.length > visible;
+    const makerStrip = overflow && visible === 1;
+    const first = Math.max(0, Math.min(firstColumn, columns.length - visible));
     const currentGroup = groups.find(group => group.id === state.current?.provider);
     const currentModel = currentGroup?.models.find(model => model.id === state.current?.model);
     const currentKey = currentModel ? modelKey(currentGroup.id, currentModel.id) : null;
@@ -77,8 +152,10 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
       refresh();
       return () => { disposed = true; clearTimeout(timer); };
     }, [poolKey, props.sessionId, props.rpc, running, open]);
-    const highlighted = choices.some(choice => choice.key === activeKey) ? activeKey
-      : choices.some(choice => choice.key === currentKey) ? currentKey : choices[0]?.key ?? null;
+    const active = choices.find(choice => choice.key === activeKey) ?? currentChoice ?? choices[0];
+    const highlighted = active?.key;
+    const tabKey = active && active.columnIndex >= first && active.columnIndex < first + visible
+      ? highlighted : choices.find(choice => choice.columnIndex === first)?.key;
     const reasoning = currentModel?.reasoning;
     const effectiveEffort = state.current?.reasoningEffort ?? reasoning?.defaultEffort;
     const { positions, index: effortIndex } = React.useMemo(
@@ -89,13 +166,18 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
     const effortName = positions[effortIndex]?.name;
     const loading = state.status === 'loading' || state.status === 'idle';
     const shownError = error ?? (state.error ? t('error.load', { message: state.error }) : null);
-    const providerName = provider => provider.ordinal === null ? provider.name : t('provider.numbered', { name: provider.name, index: provider.ordinal });
+    const providerName = provider => {
+      const name = providerTitle(provider, t('provider.pool'));
+      return provider.ordinal === null ? name : t('provider.numbered', { name, index: provider.ordinal });
+    };
     const routeLabel = (provider, selected) => provider.isPool ? [t('provider.pool'), providerName(provider), selected && account].filter(Boolean).join(' · ') : providerName(provider);
     // A single provider is named by its column already; repeat it only when the
     // reseller label says something the maker column does not.
     const headingHidden = (provider, column) => !provider.isPool && column.providers.length === 1
       && provider.name.trim().toLocaleLowerCase() === t(`family.${column.id}`).trim().toLocaleLowerCase();
-    const height = desiredPanelHeight(columns, hasEffort, !!shownError || state.failures.length > 0, headingHidden);
+    const coarse = props.useMediaQuery('(pointer: coarse)');
+    const height = desiredPanelHeight(columns, hasEffort, !!shownError || state.failures.length > 0 || !!teamFailure,
+      headingHidden, hasBoard, (position?.width ?? 0) < 600, coarse);
     const resolveText = text => {
       if (typeof text === 'string') return text;
       return text?.[language] ?? text?.[language.split('-')[0]] ?? text?.en ?? '';
@@ -141,6 +223,39 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
       setDraftIndex(null);
       setOpen(false);
     }, []);
+    React.useEffect(() => {
+      if (!open || !hasBoard || teamAction !== 'confirm') setConfirming(false);
+    }, [open, hasBoard, teamAction]);
+    const cancelDisable = React.useCallback(() => {
+      setConfirming(false);
+      pendingFocus.current = teamSwitch;
+    }, []);
+    React.useLayoutEffect(() => {
+      if (!open || busy) return;
+      // Native disabled controls can lose keyboard focus during a save. Only
+      // restore it if that control is still here and focus hasn't moved on.
+      const target = pendingFocus.current === teamSwitch ? teamSwitch.current : pendingFocus.current;
+      pendingFocus.current = null;
+      if (target && document.activeElement === document.body && panelRef.current?.contains(target)) target.focus({ preventScroll: true });
+    }, [open, confirming, busy]);
+    const toggleTeam = async () => {
+      if (!hasBoard || disabled || submitting.current || teamAction === null) return;
+      if (teamAction === 'confirm' && !confirming) { setConfirming(true); return; }
+      submitting.current = true;
+      pendingFocus.current = teamSwitch;
+      setConfirming(false);
+      setTeamSaving(true);
+      setTeamFailure(null);
+      try {
+        const result = await props.setTeamEnabled(teamAction === 'enable');
+        if (!result?.ok) throw new Error(result?.error?.message || t('board.noResult'));
+      } catch (reason) {
+        if (alive.current) setTeamFailure(t('board.failed', { message: reason instanceof Error ? reason.message : String(reason) }));
+      } finally {
+        submitting.current = false;
+        if (alive.current) setTeamSaving(false);
+      }
+    };
     React.useLayoutEffect(() => {
       if (open || busy || !restoreTriggerFocus.current) return;
       restoreTriggerFocus.current = false;
@@ -156,9 +271,11 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
       if (disabled) return;
       epoch.current += 1;
       setActiveKey(currentKey);
+      setFirstColumn(0);
       setPosition(null);
       setSuppressRing(false);
       restoreTriggerFocus.current = false;
+      pendingFocus.current = null;
       shouldFocusOption.current = true;
       setOpen(true);
       reload();
@@ -166,11 +283,12 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
     const submit = async (selection, closeAfter = true) => {
       if (disabled || submitting.current) return;
       submitting.current = true;
+      pendingFocus.current = document.activeElement;
       setLocalBusy(true);
       setError(null);
       const started = epoch.current;
       try {
-        const result = await controller.select(selection);
+        const result = await selectAndRemember(controller, effortMemory, selection, state.current, currentModel);
         if (!alive.current || epoch.current !== started) return;
         if (!result?.ok) {
           const failure = result?.error;
@@ -192,9 +310,10 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
     const choose = choice => {
       if (!choice || disabled) return;
       if (choice.key === currentKey) { setSuppressRing(true); close(true); return; }
-      void submit(selectionFor(choice.provider.id, choice.model, state.current));
+      void submit(selectionFor(choice.provider.id, choice.model, state.current, effortMemory.get(choice.key)));
     };
     const setDraft = value => {
+      if (commitTimer.current) { clearTimeout(commitTimer.current); commitTimer.current = null; }
       draftRef.current = value;
       setDraftIndex(value);
     };
@@ -214,20 +333,20 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
       }, false);
     };
     const scheduleEffort = () => {
-      if (commitTimer.current) clearTimeout(commitTimer.current);
       commitTimer.current = setTimeout(() => { commitTimer.current = null; commitEffort(); }, 400);
     };
-    // Provider headings pin while their group scrolls; the fill appears only when
-    // content is actually underneath, matching the shared menu group treatment.
-    const syncStuck = React.useCallback(() => {
-      for (const body of columnsRef.current?.querySelectorAll('.pmc-column-body') ?? []) {
-        for (const group of body.querySelectorAll('.pmc-provider')) {
-          const heading = group.querySelector('.pmc-provider-heading');
-          // Strictly past the group's top: the first heading is not pinned at rest.
-          if (heading) heading.dataset.stuck = body.scrollTop > group.offsetTop ? 'true' : 'false';
-        }
-      }
-    }, []);
+    // Maker shortcuts only scroll the existing columns. They never submit a
+    // model or reset a provider's vertical scroll position.
+    const scrollToColumn = index => {
+      const node = columnsRef.current;
+      if (!node || index < 0 || index > columns.length - visible) return;
+      node.scrollTo({ left: node.clientWidth * index / visible, behavior: 'instant' });
+      setFirstColumn(index);
+    };
+    const syncColumns = node => setFirstColumn(firstVisibleColumn(node.scrollLeft, node.clientWidth, columns.length, visible));
+    React.useLayoutEffect(() => {
+      if (open && makerStrip) makersRef.current?.children[first]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }, [open, first, makerStrip]);
 
     React.useLayoutEffect(() => {
       if (!open) return;
@@ -241,13 +360,8 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
           width: viewport?.width ?? window.innerWidth, height: viewport?.height ?? window.innerHeight,
         }, columns.length, height);
         setPosition(previous => previous && Object.keys(next).every(key => previous[key] === next[key]) ? previous : next);
-        const scroll = columnsRef.current;
-        setOverflowing(!!scroll && scroll.scrollWidth > scroll.clientWidth + 1);
-        syncStuck();
       };
       measure();
-      const bodies = [...columnsRef.current?.querySelectorAll('.pmc-column-body') ?? []];
-      for (const body of bodies) body.addEventListener('scroll', syncStuck, { passive: true });
       window.addEventListener('resize', measure);
       window.addEventListener('scroll', measure, true);
       window.visualViewport?.addEventListener('resize', measure);
@@ -256,23 +370,19 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
       observer?.observe(triggerRef.current);
       observer?.observe(panelRef.current);
       return () => {
-        for (const body of bodies) body.removeEventListener('scroll', syncStuck);
         window.removeEventListener('resize', measure);
         window.removeEventListener('scroll', measure, true);
         window.visualViewport?.removeEventListener('resize', measure);
         window.visualViewport?.removeEventListener('scroll', measure);
         observer?.disconnect();
       };
-    }, [open, columns.length, height, syncStuck]);
-    React.useLayoutEffect(() => {
-      if (open) syncStuck();
-    });
+    }, [open, columns.length, height]);
     React.useLayoutEffect(() => {
       if (!open || !position || !shouldFocusOption.current) return;
       shouldFocusOption.current = false;
-      if (window.matchMedia('(pointer: coarse)').matches || !highlighted) focus(triggerRef);
+      if (coarse || !highlighted) focus(triggerRef);
       else optionRefs.current.get(highlighted)?.focus({ preventScroll: true });
-    }, [open, position, highlighted]);
+    }, [open, position, highlighted, coarse]);
     React.useEffect(() => {
       if (!open) return;
       const outside = event => {
@@ -283,7 +393,8 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
         if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented) return;
         event.preventDefault();
         event.stopPropagation();
-        close(true);
+        if (confirming) cancelDisable();
+        else close(true);
       };
       document.addEventListener('pointerdown', outside);
       document.addEventListener('keydown', escape);
@@ -291,31 +402,43 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
         document.removeEventListener('pointerdown', outside);
         document.removeEventListener('keydown', escape);
       };
-    }, [open, close]);
+    }, [open, close, confirming, cancelDisable]);
     React.useLayoutEffect(() => {
-      if (open && position && highlighted) optionRefs.current.get(highlighted)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    }, [open, position?.width, highlighted]);
+      if (!open || !position || !highlighted) return;
+      optionRefs.current.get(highlighted)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      if (columnsRef.current) syncColumns(columnsRef.current);
+    }, [open, position?.width, highlighted, columns.length]);
 
     const onPanelKeyDown = event => {
       if (event.nativeEvent.isComposing) return;
       const inOption = event.target?.dataset?.pmcOption !== undefined;
       const inTrigger = event.target === triggerRef.current;
+      if (makersRef.current?.contains(event.target) && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
+        event.preventDefault();
+        const target = event.key === 'Home' ? 0 : event.key === 'End' ? columns.length - 1
+          : (first + (event.key === 'ArrowLeft' ? -1 : 1) + columns.length) % columns.length;
+        scrollToColumn(target);
+        makersRef.current.children[target].focus({ preventScroll: true });
+        return;
+      }
       if ((event.key === 'ArrowDown' || event.key === 'ArrowUp' || inOption && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) && (inOption || inTrigger)) {
         event.preventDefault();
         if (disabled) return;
-        const next = moveHighlight(choices, highlighted, event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0, event.key === 'ArrowUp' ? -1 : 1);
+        const next = moveHighlight(choices, inTrigger ? tabKey : highlighted, event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0, event.key === 'ArrowUp' ? -1 : 1);
         setActiveKey(next);
-        if (!inTrigger && next) optionRefs.current.get(next)?.focus({ preventScroll: true });
+        if (next) optionRefs.current.get(next)?.focus({ preventScroll: true });
       } else if ((event.key === 'Home' || event.key === 'End') && inOption) {
         event.preventDefault();
         const local = choices.filter(choice => choice.columnIndex === choices.find(item => item.key === highlighted)?.columnIndex);
         const next = (event.key === 'Home' ? local[0] : local.at(-1))?.key;
         if (next) { setActiveKey(next); optionRefs.current.get(next)?.focus({ preventScroll: true }); }
       } else if (event.key === 'Tab') {
-        const stops = [triggerRef.current, ...panelRef.current.querySelectorAll('button,input,[tabindex="0"]')].filter(node => node && !node.disabled && node.tabIndex >= 0);
+        const stops = [...panelRef.current.querySelectorAll('button,input,[tabindex="0"]')].filter(node => !node.disabled && node.tabIndex >= 0);
         const index = stops.indexOf(document.activeElement);
         if (event.shiftKey && index <= 0) {
           event.preventDefault(); close(true);
+        } else if (!event.shiftKey && inTrigger && stops.length) {
+          event.preventDefault(); stops[0].focus();
         } else if (!event.shiftKey && index === stops.length - 1) {
           event.preventDefault(); close(true);
         }
@@ -330,33 +453,56 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
     const aria = currentModel ? t('trigger.aria', { model: label, provider: source }) : t('trigger.select');
     const errors = [
       shownError ? h('div', { key: 'error', className: 'pmc-error', role: 'alert' }, shownError) : null,
+      hasBoard && teamFailure ? h('div', { key: 'team', className: 'pmc-error', role: 'alert' }, teamFailure) : null,
       state.failures.length ? h('div', { key: 'failures', className: 'pmc-error pmc-warning', role: 'status' },
         ...state.failures.map(failure => h('div', { key: failure.id }, t('error.provider', { name: failure.name, message: failure.message })))) : null,
     ].filter(Boolean);
-    const effortValue = positions[sliderIndex]?.name ?? t('effort.default');
+    const displaySource = currentProvider?.isPool ? `${providerName(currentProvider)} · ${poolTagText(t('provider.pool'), account)}` : source;
+    const info = busy ? t('status.selecting') : loading ? t('status.loading')
+      : displaySource || t('status.results', { models: choices.length, sources: countSources(choices) });
+    const pageButton = (offset, text, path) => {
+      const target = first + offset;
+      return h('button', {
+        type: 'button', className: 'pmc-icon-button', title: text, 'aria-label': text, 'aria-controls': `${id}-columns`,
+        'aria-disabled': target < 0 || target > columns.length - visible,
+        onClick: () => scrollToColumn(target),
+      }, glyph([path]));
+    };
     const panel = open ? h('section', {
       id: `${id}-panel`, ref: panelRef, className: 'pmc-panel', role: 'dialog', 'aria-label': t('panel.title'),
-      'aria-busy': busy, onKeyDown: onPanelKeyDown,
-      style: position ? { ...position, visibility: 'visible' } : { left: 0, top: 0, width: 288, height, visibility: 'hidden' },
+      'aria-busy': busy, 'data-menu-material': '', onKeyDown: onPanelKeyDown,
+      style: position ?? { left: 0, top: 0, width: 352, height, visibility: 'hidden' },
     },
       h('div', { className: 'pmc-header' },
+        h('span', { className: 'pmc-mark' }, busy || loading ? spinner() : layersIcon()),
         h('div', { className: 'pmc-heading' },
-          h('span', { className: 'pmc-title' }, t('panel.title')),
-          h('span', { className: 'pmc-meta', role: 'status', 'aria-live': 'polite' },
-            busy || loading ? spinner() : null,
-            busy ? t('status.selecting') : loading ? t('status.loading') : t('status.results', { models: choices.length, sources: countSources(choices) }),
-          ),
+          h('span', { className: 'pmc-title', title: label }, compactLabel),
+          h('span', { className: 'pmc-meta', role: 'status', title: info }, info),
         ),
-        h('button', { type: 'button', className: 'pmc-icon-button', title: t('action.reload'), 'aria-label': t('action.reload'), disabled: busy || loading, onClick: reload }, glyph(['M16 8a6 6 0 1 0 0 5M16 4v4h-4'])),
+        overflow && !makerStrip ? h('div', { className: 'pmc-navigation' },
+          pageButton(-1, t('action.previous'), 'M12 5l-5 5 5 5'),
+          h('span', { className: 'pmc-page', 'aria-live': 'polite' }, `${first + 1}–${first + visible} / ${columns.length}`),
+          pageButton(1, t('action.next'), 'M8 5l5 5-5 5'),
+        ) : null,
+        h('button', { type: 'button', className: 'pmc-icon-button', title: t('action.reload'), 'aria-label': t('action.reload'), disabled: busy || loading, onClick: reload }, glyph(['M16.5 8A6.75 6.75 0 1 0 16.3 13', 'M16.5 3v5h-5'])),
         h('button', { type: 'button', className: 'pmc-icon-button', title: t('action.close'), 'aria-label': t('action.close'), onClick: () => close(true) }, closeIcon()),
       ),
-      ...errors,
-      choices.length ? h('div', { className: 'pmc-columns', ref: columnsRef, id: `${id}-columns`, role: 'radiogroup', 'aria-label': t('panel.columns'), tabIndex: -1 },
+      errors.length ? h('div', { className: 'pmc-messages', tabIndex: 0 }, ...errors) : null,
+      makerStrip ? h('div', { className: 'pmc-makers', ref: makersRef, role: 'group', 'aria-label': t('panel.columns') },
+        ...columns.map((column, index) => h('button', {
+          key: column.id, type: 'button', 'aria-pressed': first === index, 'aria-controls': `${id}-column-${index}`,
+          tabIndex: first === index ? 0 : -1, onClick: () => scrollToColumn(index),
+        }, t(`family.${column.id}`))),
+      ) : null,
+      choices.length ? h('div', {
+        className: 'pmc-columns', ref: columnsRef, id: `${id}-columns`, role: 'radiogroup', 'aria-label': t('panel.columns'), tabIndex: -1,
+        onScroll: event => syncColumns(event.currentTarget), style: { '--pmc-visible': visible },
+      },
         ...columns.map((column, columnIndex) => {
           const familyLabel = t(`family.${column.id}`);
-          return h('section', { className: 'pmc-column', key: column.id, 'aria-labelledby': `${id}-column-${columnIndex}` },
-            h('header', { className: 'pmc-column-header' },
-              h('span', { id: `${id}-column-${columnIndex}`, className: 'pmc-column-title' }, familyLabel),
+          return h('section', { className: 'pmc-column', key: column.id, id: `${id}-column-${columnIndex}`, 'aria-label': familyLabel },
+            makerStrip ? null : h('header', { className: 'pmc-column-header' },
+              h('span', { className: 'pmc-column-title' }, familyLabel),
               h('span', { className: 'pmc-count', 'aria-hidden': true }, column.providers.reduce((sum, provider) => sum + provider.models.length, 0)),
             ),
             h('div', { className: 'pmc-column-body', tabIndex: -1 }, ...column.providers.map((provider, providerIndex) => {
@@ -369,6 +515,7 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
               },
                 redundant ? null : h('div', { className: 'pmc-provider-heading', id: `${id}-provider-${columnIndex}-${providerIndex}`, title: providerName(provider) },
                   h('span', { className: 'pmc-provider-name' }, providerName(provider)),
+                  poolTag(provider, currentProvider === provider),
                 ),
                 ...provider.models.map(model => {
                   const key = modelKey(provider.id, model.id);
@@ -378,18 +525,17 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
                   const tag = resolveText(model.badge?.text);
                   return h('button', {
                     type: 'button', role: 'radio', 'aria-checked': selected, className: 'pmc-model', key,
-                    'data-pmc-option': key, 'data-highlighted': key === highlighted, disabled,
+                    'data-pmc-option': key, disabled,
                     'aria-label': [t('option.aria', { model: model.name, provider: source }), tag].filter(Boolean).join(' · '),
                     title: [model.name, source, tag, model.description].filter(Boolean).join('\n'),
-                    tabIndex: key === highlighted ? 0 : -1,
+                    tabIndex: key === tabKey ? 0 : -1,
                     ref: node => { if (node) optionRefs.current.set(key, node); else optionRefs.current.delete(key); },
                     onFocus: () => setActiveKey(key),
                     onClick: () => choose({ key, provider, model, columnIndex }),
                   },
                     h('span', { className: 'pmc-model-name' }, model.name),
-                    poolTag(provider, selected),
                     badge(model, tag),
-                    h('span', { className: 'pmc-check' }, pending ? spinner() : selected ? checkIcon() : null),
+                    pending ? spinner() : selected ? checkIcon() : null,
                   );
                 }),
               );
@@ -397,37 +543,26 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
           );
         }),
       ) : h('div', { className: 'pmc-empty', role: 'status' }, loading ? t('status.loading') : t('status.empty')),
-      hasEffort ? h('div', { className: 'pmc-effort' },
-        h('div', { className: 'pmc-effort-head' },
-          h('label', { htmlFor: `${id}-effort`, className: 'pmc-effort-label' }, t('effort.label')),
-          h('span', { className: 'pmc-effort-value' }, effortValue),
-        ),
-        h('div', {
-          className: 'pmc-track', 'data-disabled': disabled ? 'true' : 'false',
-          style: { '--pmc-progress': `${effortPercent(sliderIndex, positions.length)}%` },
+      hasEffort || hasBoard ? h('div', { className: 'pmc-footer' },
+        hasEffort ? h(EffortControl, {
+          key: currentKey, id, t, positions, index: sliderIndex, disabled, setDraft, commit: commitEffort, schedule: scheduleEffort,
+        }) : null,
+        !hasBoard ? null : confirming ? h('div', { className: 'pmc-confirm', role: 'group', 'aria-labelledby': `${id}-warning` },
+          h('span', { id: `${id}-warning` }, t('board.warning')),
+          h('div', { className: 'pmc-confirm-actions' },
+            h('button', { type: 'button', disabled: disabled || teamAction !== 'confirm', onClick: toggleTeam }, t('board.confirm')),
+            h('button', { type: 'button', autoFocus: true, onClick: cancelDisable }, t('board.cancel')),
+          ),
+        ) : h('button', {
+          type: 'button', className: 'pmc-model pmc-team-switch', role: 'switch', ref: teamSwitch,
+          'aria-checked': teamEnabled, title: t('board.description'), disabled: disabled || teamAction === null,
+          onClick: toggleTeam,
         },
-          h('span', { className: 'pmc-rail', 'aria-hidden': true }),
-          h('span', { className: 'pmc-fill', 'aria-hidden': true }),
-          ...positions.map((position, index) => h('span', {
-            key: index, className: 'pmc-dot', 'aria-hidden': true,
-            'data-filled': index <= sliderIndex ? 'true' : 'false',
-            'data-active': index === sliderIndex ? 'true' : 'false',
-            style: { '--pmc-position': `${effortPercent(index, positions.length)}%` },
-          })),
-          h('span', { className: 'pmc-thumb', 'aria-hidden': true, style: { '--pmc-position': `${effortPercent(sliderIndex, positions.length)}%` } }),
-          h('input', {
-            id: `${id}-effort`, className: 'pmc-range', type: 'range', min: 0, max: Math.max(0, positions.length - 1), step: 1,
-            value: sliderIndex, disabled,
-            'aria-label': t('effort.label'), 'aria-valuetext': positions[sliderIndex]?.name ?? t('effort.default'),
-            title: positions[sliderIndex]?.description ? copy(positions[sliderIndex].description) : undefined,
-            onInput: event => { setDraft(Number(event.currentTarget.value)); scheduleEffort(); },
-            onPointerUp: commitEffort,
-            onKeyUp: commitEffort,
-            onBlur: commitEffort,
-          }),
+          h('span', { className: 'pmc-setting-label' }, boardIcon(), t('board.title')),
+          teamSaving ? spinner() : null,
+          h('span', { className: 'pmc-switch-track', 'aria-hidden': true }),
         ),
       ) : null,
-      overflowing ? h('div', { className: 'pmc-hint' }, t('status.scroll')) : null,
     ) : null;
     return h('div', { className: 'pmc-root' },
       h('style', null, css),
@@ -457,10 +592,11 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
   }
 
   return {
-    inject: ['slots', 'locale'],
+    inject: ['slots', 'locale', 'uiResponsive'],
     apply(ctx) {
       ctx.effect(() => ctx.locale.register(NS, dictionaries));
       const t = ctx.locale.bind(NS);
+      const effortMemory = createEffortMemory();
       // The shipped selector publishes its directory in a child activation.
       // Follow that service lifetime rather than making our entry wait on it.
       ctx.inject(['slots', 'modelDirectories'], scope => {
@@ -469,8 +605,14 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
         // Smaller priorities win; keep the shipped selector registered as fallback.
         scope.slots.inject(SLOT, () => scope.slots.register({
           name: SLOT, priority: -1000, locale: NS,
-          inject: sessionId => ({ controller: directories.directoryFor(sessionId), locale: scope.locale, rpc: scope.get('connection')?.rpc }),
-        }, props => h(Picker, { ...props, key: props.sessionId, t })));
+          inject: sessionId => {
+            const teams = scope.get('remote.agentTeams');
+            return {
+              controller: directories.directoryFor(sessionId), locale: scope.locale, rpc: scope.get('connection')?.rpc,
+              setTeamEnabled: typeof teams?.setEnabled === 'function' ? enabled => teams.setEnabled(sessionId, enabled) : undefined,
+            };
+          },
+        }, props => h(Picker, { ...props, key: props.sessionId, t, effortMemory })));
       });
     },
   };

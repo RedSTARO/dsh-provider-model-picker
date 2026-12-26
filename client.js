@@ -4,8 +4,8 @@ window.__ModuleLoader__.load({
   factory(require) {
     const React = require('react');
     const ReactDOM = require('react-dom');
-    const CSS = "/* DSH Web client appearance: the composer trigger follows the shipped model\n   seat, the panel uses the shared menu material (translucent fill, 16px card\n   radius, 4px padding, prominent elevation), rows use menu geometry, and the\n   effort control dresses DSH's switch/segmented-control palette in a slider.\n   Every value here is a --dsw-* semantic token; no palette literals. */\n\n.pmc-root { position: relative; min-width: 0; }\n\n.pmc-trigger {\n  display: flex;\n  align-items: center;\n  gap: 4px;\n  min-width: 0;\n  max-width: 360px;\n  height: 28px;\n  padding: 0 4px 0 8px;\n  border: 0;\n  border-radius: var(--dsw-radius-sm);\n  outline: none;\n  background: transparent;\n  color: var(--dsw-alias-label-secondary);\n  font: inherit;\n  font-size: 13px;\n  line-height: 20px;\n  font-weight: 400;\n  cursor: pointer;\n}\n@media (hover: hover) {\n  .pmc-trigger:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); }\n}\n.pmc-trigger:focus-visible:not([data-selection-focus]) { box-shadow: 0 0 0 2px var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); }\n.pmc-trigger:disabled { color: var(--dsw-alias-label-dimmed); cursor: default; }\n.pmc-trigger-text, .pmc-trigger-effort {\n  min-width: 0;\n  overflow: hidden;\n  white-space: nowrap;\n  text-overflow: ellipsis;\n}\n.pmc-trigger-text-full, .pmc-trigger-effort { display: var(--dsh-composer-model-text-display, block); }\n/* Use the host's compact seat for a bounded name instead of an icon. The\n   composer's row is an inline-size container, even beside an open sidebar. */\n.pmc-trigger-text-compact {\n  display: var(--dsh-composer-model-icon-display, none);\n  max-inline-size: 16ch;\n  max-inline-size: min(16ch, 25cqi);\n}\n.pmc-trigger-effort { flex-shrink: 1000; color: var(--dsw-alias-label-caption); }\n/* Keep both kinds of tag visible in compact mode, but let long text shrink\n   alongside the model name instead of taking over the composer. */\n.pmc-trigger > .pmc-badge {\n  box-sizing: border-box;\n  flex: 0 1 auto;\n  min-width: 0;\n  max-width: min(96px, 22cqi);\n}\n.pmc-trigger > .pmc-pool-tag {\n  max-width: min(154px, 42%);\n  max-width: min(154px, 28cqi);\n}\n.pmc-model .pmc-pool-tag { max-width: min(154px, 46%); }\n.pmc-chevron { flex: none; color: var(--dsw-alias-label-caption); transition: transform 120ms ease; }\n.pmc-chevron[data-open=\"true\"] { transform: rotate(180deg); }\n\n/* The panel is a menu surface: material fill plus backdrop filter, no border,\n   its edge rides the elevated stroke; 4px card padding and R16 corners. */\n.pmc-panel {\n  box-sizing: border-box;\n  position: fixed;\n  z-index: 1100;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n  border: 0;\n  border-radius: var(--dsw-radius-lg);\n  background: var(--dsw-menu-surface-fill);\n  backdrop-filter: var(--dsw-menu-backdrop-filter);\n  box-shadow: var(--dsw-elevation-prominent);\n  --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);\n  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);\n  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);\n  padding: 4px;\n  color: var(--dsw-alias-label-primary);\n  font: inherit;\n  font-size: 13px;\n  line-height: 20px;\n  animation: pmc-in 40ms ease-out;\n}\n.pmc-panel *, .pmc-panel *::before, .pmc-panel *::after { box-sizing: border-box; }\n@keyframes pmc-in { from { opacity: 0; } to { opacity: 1; } }\n\n.pmc-header {\n  display: flex;\n  flex-shrink: 0;\n  align-items: center;\n  gap: 2px;\n  min-height: 36px;\n  padding: 2px 2px 2px 8px;\n}\n.pmc-heading { display: flex; flex: 1; align-items: baseline; gap: 8px; min-width: 0; }\n.pmc-title {\n  flex-shrink: 0;\n  color: var(--dsw-alias-label-primary);\n  font-size: 13px;\n  line-height: 20px;\n  font-weight: 500;\n  white-space: nowrap;\n}\n.pmc-meta {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  min-width: 0;\n  overflow: hidden;\n  color: var(--dsw-alias-label-tertiary);\n  font-size: 11px;\n  line-height: 16px;\n  white-space: nowrap;\n  text-overflow: ellipsis;\n}\n.pmc-icon-button {\n  display: inline-flex;\n  flex: none;\n  align-items: center;\n  justify-content: center;\n  width: 28px;\n  height: 28px;\n  padding: 4px;\n  border: 0;\n  border-radius: var(--dsw-radius-sm);\n  background: transparent;\n  color: var(--dsw-alias-label-secondary);\n  cursor: pointer;\n}\n@media (hover: hover) {\n  .pmc-icon-button:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }\n}\n.pmc-icon-button:focus-visible {\n  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));\n  outline-offset: -2px;\n}\n.pmc-icon-button:disabled { opacity: .4; cursor: default; }\n\n.pmc-columns {\n  display: flex;\n  flex: 1 1 0;\n  min-height: 0;\n  overflow-x: auto;\n  overflow-y: hidden;\n  overscroll-behavior: contain;\n}\n.pmc-column { display: flex; flex: 1 0 228px; flex-direction: column; min-width: 0; overflow: hidden; }\n.pmc-column + .pmc-column { border-left: .5px solid var(--dsw-alias-border-l1); }\n.pmc-column-header {\n  display: flex;\n  flex-shrink: 0;\n  align-items: center;\n  gap: 6px;\n  min-height: 26px;\n  padding: 6px 7px 2px;\n}\n.pmc-column-title {\n  overflow: hidden;\n  color: var(--dsw-alias-label-tertiary);\n  font-size: 11px;\n  line-height: 16px;\n  font-weight: 500;\n  white-space: nowrap;\n  text-overflow: ellipsis;\n}\n.pmc-count {\n  margin-left: auto;\n  color: var(--dsw-alias-label-tertiary);\n  font-size: 11px;\n  line-height: 16px;\n  font-variant-numeric: tabular-nums;\n}\n.pmc-column-body {\n  position: relative;\n  flex: 1;\n  min-height: 0;\n  padding: 0 2px 4px;\n  overflow-y: auto;\n  overscroll-behavior: contain;\n}\n\n.pmc-provider { position: relative; }\n.pmc-provider + .pmc-provider { margin-top: 2px; }\n.pmc-provider-heading {\n  position: sticky;\n  top: 0;\n  z-index: 1;\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  padding: 4px 7px 2px;\n  border-radius: var(--dsw-radius-md);\n  background: transparent;\n  color: var(--dsw-alias-label-tertiary);\n  font-size: 11px;\n  line-height: 16px;\n  font-weight: 500;\n}\n.pmc-provider-heading[data-stuck=\"true\"] { background: var(--dsw-alias-menu-group-header-fill); }\n.pmc-provider-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }\n\n.pmc-model {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  width: 100%;\n  min-height: 34px;\n  padding: 5px 7px;\n  border: 0;\n  border-radius: var(--dsw-radius-md);\n  background: transparent;\n  color: var(--dsw-alias-label-primary);\n  font: inherit;\n  font-size: 13px;\n  line-height: 18px;\n  font-weight: 400;\n  text-align: left;\n  cursor: pointer;\n}\n@media (hover: hover) {\n  .pmc-model:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); }\n}\n.pmc-model[data-highlighted=\"true\"] { background: var(--dsw-alias-interactive-bg-hover); }\n.pmc-model:focus-visible { background: var(--dsw-alias-interactive-bg-hover); outline: none; }\n.pmc-model:disabled { color: var(--dsw-alias-label-dimmed); cursor: default; }\n.pmc-model-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }\n/* Opening the picker reveals the full selected name on touch, too. */\n.pmc-model[aria-checked=\"true\"] .pmc-model-name { white-space: normal; overflow-wrap: anywhere; }\n.pmc-check {\n  display: grid;\n  flex: 0 0 14px;\n  place-items: center;\n  color: var(--dsw-alias-label-primary);\n}\n.pmc-check svg { width: 14px; height: 14px; }\n\n/* Model badges use the shared Tag material: capsule, outline at rest and the\n   shared tonal fills when the catalog tags a model. */\n.pmc-badge {\n  display: inline-block;\n  flex: none;\n  max-width: 96px;\n  padding: 1px 8px;\n  overflow: hidden;\n  border: .5px solid var(--dsw-alias-border-l4);\n  border-radius: 999px;\n  corner-shape: round;\n  color: var(--dsw-alias-label-tertiary);\n  font-size: 11px;\n  line-height: 17px;\n  font-weight: 500;\n  white-space: nowrap;\n  text-overflow: ellipsis;\n}\n.pmc-badge[data-tone=\"info\"] {\n  border: 0;\n  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 10%, transparent);\n  color: var(--dsw-alias-state-business-primary);\n}\n.pmc-badge[data-tone=\"success\"] {\n  border: 0;\n  background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 10%, transparent);\n  color: var(--dsw-alias-state-success-primary);\n}\n.pmc-badge[data-tone=\"warning\"] {\n  border: 0;\n  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 12%, transparent);\n  color: var(--dsw-alias-state-warn-primary);\n}\n\n/* The effort slider sits below the model selector: a caption row, then the\n   track with level dots and a switch-toned thumb. */\n.pmc-effort {\n  display: flex;\n  flex-direction: column;\n  flex-shrink: 0;\n  gap: 1px;\n  margin-top: 2px;\n  padding: 6px 8px 3px;\n  border-top: .5px solid var(--dsw-alias-border-l2);\n}\n.pmc-effort-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }\n.pmc-effort-label {\n  color: var(--dsw-alias-label-tertiary);\n  font-size: 11px;\n  line-height: 16px;\n  font-weight: 500;\n  white-space: nowrap;\n}\n.pmc-effort-value {\n  min-width: 0;\n  overflow: hidden;\n  color: var(--dsw-alias-label-primary);\n  font-size: 12px;\n  line-height: 18px;\n  font-weight: 500;\n  white-space: nowrap;\n  text-overflow: ellipsis;\n}\n.pmc-track {\n  position: relative;\n  height: 28px;\n  margin: 0 8px;\n  cursor: pointer;\n}\n.pmc-rail, .pmc-fill {\n  position: absolute;\n  top: 50%;\n  left: 0;\n  height: 4px;\n  border-radius: 999px;\n  corner-shape: round;\n  transform: translateY(-50%);\n}\n.pmc-rail { right: 0; background: var(--dsw-alias-interactive-bg-hover); }\n/* A quiet brand tint reads as progress without turning the row into a bar. */\n.pmc-fill { width: var(--pmc-progress); background: color-mix(in srgb, var(--dsw-alias-brand-primary) 45%, transparent); }\n.pmc-dot {\n  position: absolute;\n  top: 50%;\n  left: var(--pmc-position);\n  width: 5px;\n  height: 5px;\n  border-radius: 50%;\n  corner-shape: round;\n  background: var(--dsw-alias-label-caption);\n  transform: translate(-50%, -50%);\n  pointer-events: none;\n}\n.pmc-dot[data-filled=\"true\"] { background: var(--dsw-alias-label-primary); }\n.pmc-dot[data-active=\"true\"] { opacity: 0; }\n/* The raised knob follows the shared segmented-control indicator material. */\n.pmc-thumb {\n  position: absolute;\n  top: 50%;\n  left: var(--pmc-position);\n  width: 16px;\n  height: 16px;\n  border-radius: 50%;\n  corner-shape: round;\n  background: var(--dsw-alias-bg-layer-1);\n  box-shadow: var(--dsw-elevation-soft);\n  transform: translate(-50%, -50%);\n  pointer-events: none;\n}\n.pmc-range {\n  position: absolute;\n  inset: 0;\n  width: 100%;\n  height: 100%;\n  margin: 0;\n  border: 0;\n  opacity: 0;\n  background: transparent;\n  cursor: pointer;\n  -webkit-appearance: none;\n  appearance: none;\n}\n.pmc-track[data-disabled=\"true\"] { opacity: .55; cursor: default; }\n.pmc-track[data-disabled=\"true\"] .pmc-range { cursor: default; }\n.pmc-track:has(.pmc-range:focus-visible) {\n  border-radius: var(--dsw-radius-md);\n  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));\n  outline-offset: 2px;\n}\n\n.pmc-hint {\n  flex-shrink: 0;\n  padding: 2px 8px;\n  overflow: hidden;\n  color: var(--dsw-alias-label-tertiary);\n  font-size: 11px;\n  line-height: 16px;\n  white-space: nowrap;\n  text-overflow: ellipsis;\n}\n.pmc-empty {\n  display: flex;\n  flex: 1;\n  align-items: center;\n  justify-content: center;\n  padding: 24px 8px;\n  color: var(--dsw-alias-label-tertiary);\n  font-size: 12px;\n  line-height: 18px;\n}\n/* Error pills reuse the shipped selector's error treatment. */\n.pmc-error {\n  flex-shrink: 0;\n  margin: 2px 0 3px;\n  padding: 6px 7px;\n  border-radius: var(--dsw-radius-md);\n  background: var(--dsw-alias-interactive-bg-hover-danger);\n  color: var(--dsw-alias-state-error-primary);\n  font-size: 11px;\n  line-height: 16px;\n  overflow-wrap: anywhere;\n}\n.pmc-warning { background: var(--dsw-alias-bg-module-platform); color: var(--dsw-alias-state-warn-label); }\n\n.pmc-spinner {\n  display: inline-block;\n  flex: none;\n  width: 12px;\n  height: 12px;\n  border: 1.5px solid var(--dsw-alias-border-l2);\n  border-top-color: var(--dsw-alias-brand-primary);\n  border-radius: 50%;\n  animation: pmc-spin .8s linear infinite;\n}\n@keyframes pmc-spin { to { transform: rotate(360deg); } }\n\n@media (pointer: coarse) {\n  /* Fit whole columns to the actual scrollport, including split-screen views. */\n  .pmc-columns {\n    container-type: inline-size;\n    scroll-snap-type: x mandatory;\n    scrollbar-width: none;\n  }\n  .pmc-columns::-webkit-scrollbar { display: none; }\n  .pmc-columns > .pmc-column { scroll-snap-align: start; scroll-snap-stop: always; }\n  .pmc-column-body { overscroll-behavior: auto contain; scroll-padding-top: 22px; }\n  @container (width < 456px) {\n    .pmc-columns > .pmc-column { flex-basis: 100%; }\n  }\n  @container (456px <= width < 684px) {\n    .pmc-columns > .pmc-column { flex-basis: 50%; }\n  }\n  @container (684px <= width < 912px) {\n    .pmc-columns > .pmc-column { flex-basis: calc(100% / 3); }\n  }\n  @container (width >= 912px) {\n    .pmc-columns > .pmc-column { flex-basis: 25%; }\n  }\n  .pmc-model { min-height: 40px; }\n  .pmc-track { height: 32px; }\n  .pmc-icon-button { width: 30px; height: 30px; }\n}\n@media (max-width: 600px) {\n  .pmc-meta { display: none; }\n  .pmc-column { flex-basis: min(228px, calc(100vw - 34px)); }\n  .pmc-trigger { max-width: 240px; }\n}\n@container (max-width: 400px) {\n  /* Keep the extra tag width from crowding speed, voice and send. */\n  .pmc-trigger:has(> .pmc-badge) { max-width: 42cqi; }\n  .pmc-trigger > .pmc-badge { padding-inline: 4px; }\n}\n@media (max-height: 420px) {\n  .pmc-column-header { min-height: 20px; padding-block: 2px; }\n  .pmc-hint { display: none; }\n}\n@media (prefers-reduced-motion: reduce) {\n  .pmc-panel { animation: none; }\n  .pmc-chevron { transition: none; }\n  .pmc-spinner { animation-duration: 2s; }\n}\n";
-    const DICTIONARIES = {"en":{"trigger.select":"Select model","trigger.aria":"Select model, current {model}, provider {provider}","panel.title":"Select model","panel.columns":"Models by maker and provider","action.close":"Close model picker","action.reload":"Reload models","status.loading":"Loading models…","status.selecting":"Applying selection…","status.results":"{models} models · {sources} sources","status.empty":"No models available.","status.scroll":"Scroll sideways for more providers","error.action":"Could not select model: {message}","error.noResult":"The model selection returned no result.","error.load":"Could not load models: {message}","error.writer":"This session is in use by another DSH instance. Close that instance and try again.","error.provider":"{name}: {message}","provider.account":"DeepSeek Account","provider.pool":"Account Pool","provider.numbered":"{name} ({index})","option.aria":"{model}, provider {provider}","effort.label":"Reasoning effort","effort.default":"Provider default","family.deepseek":"DeepSeek","family.anthropic":"Anthropic","family.openai":"GPT","family.google":"Google","family.xai":"xAI","family.qwen":"Qwen","family.meta":"Meta","family.mistral":"Mistral","family.other":"Other"},"zh":{"trigger.select":"选择模型","trigger.aria":"选择模型，当前为 {model}，提供商为 {provider}","panel.title":"选择模型","panel.columns":"按厂商和提供商分组的模型","action.close":"关闭模型选择器","action.reload":"重新加载模型","status.loading":"正在加载模型…","status.selecting":"正在应用选择…","status.results":"{models} 个模型 · {sources} 个来源","status.empty":"暂无可用模型。","status.scroll":"可横向滚动查看其他提供商","error.action":"模型选择失败：{message}","error.noResult":"模型选择未返回结果。","error.load":"模型加载失败：{message}","error.writer":"此会话正被另一个 DSH 实例占用，请关闭该实例后重试。","error.provider":"{name}：{message}","provider.account":"DeepSeek 账户","provider.pool":"账号池","provider.numbered":"{name}（{index}）","option.aria":"{model}，提供商为 {provider}","effort.label":"推理等级","effort.default":"提供商默认","family.deepseek":"DeepSeek","family.anthropic":"Anthropic","family.openai":"GPT","family.google":"Google","family.xai":"xAI","family.qwen":"通义千问","family.meta":"Meta","family.mistral":"Mistral","family.other":"其他"}};
+    const CSS = "/* The composer and the portalled picker are separate theme roots. */\n.pmc-root, .pmc-panel {\n  --pmc-ink: var(--dsw-alias-label-primary);\n  --pmc-muted: var(--dsw-alias-label-secondary);\n  --pmc-accent: var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary));\n  --pmc-accent-ink: color-mix(in srgb, var(--pmc-accent) 67%, var(--pmc-ink));\n  --pmc-error-ink: color-mix(in srgb, var(--dsw-alias-state-error-primary) 72%, var(--pmc-ink));\n  --pmc-picked: color-mix(in srgb, var(--pmc-accent) 12%, transparent);\n  --pmc-line: var(--dsw-alias-border-l2);\n  --pmc-hover: var(--dsw-alias-interactive-bg-hover);\n  --pmc-ring: var(--dsw-focus-ring-color, var(--pmc-accent));\n}\n.pmc-root { position: relative; min-width: 0; }\n.pmc-trigger {\n  display: flex;\n  align-items: center;\n  gap: 4px;\n  min-width: 0;\n  max-width: 360px;\n  height: 28px;\n  padding: 0 4px 0 8px;\n  border: 0;\n  border-radius: var(--dsw-radius-sm);\n  outline: none;\n  background: transparent;\n  color: var(--pmc-muted);\n  font: inherit;\n  font-size: 13px;\n  line-height: 20px;\n  font-weight: 400;\n  cursor: pointer;\n}\n.pmc-trigger[aria-expanded=\"true\"] { background: var(--pmc-hover); color: var(--pmc-ink); }\n.pmc-trigger:focus-visible:not([data-selection-focus]) { box-shadow: 0 0 0 2px var(--pmc-ring); }\n.pmc-trigger:disabled { opacity: .62; cursor: default; }\n.pmc-trigger-text, .pmc-trigger-effort {\n  min-width: 0;\n  overflow: hidden;\n  white-space: nowrap;\n  text-overflow: ellipsis;\n}\n.pmc-trigger-text-full, .pmc-trigger-effort { display: var(--dsh-composer-model-text-display, block); }\n.pmc-trigger-text-compact {\n  display: var(--dsh-composer-model-icon-display, none);\n  max-inline-size: 16ch;\n  max-inline-size: min(16ch, 25cqi);\n}\n.pmc-trigger-effort { flex-shrink: 1000; opacity: .84; font-size: 12px; }\n.pmc-trigger > .pmc-badge {\n  box-sizing: border-box;\n  flex: 0 1 auto;\n  min-width: 0;\n  max-width: min(96px, 22cqi);\n}\n.pmc-trigger > .pmc-pool-tag { max-width: min(154px, 28cqi); }\n.pmc-chevron { flex: none; transition: transform 120ms ease; }\n.pmc-chevron[data-open=\"true\"] { transform: rotate(180deg); }\n\n/* Three continuous surfaces: current route, catalog, session controls. */\n.pmc-panel {\n  --pmc-surface: var(--dsw-alias-bg-layer-2);\n  --pmc-pad: 16px;\n  --pmc-row: 36px;\n  --pmc-control: 34px;\n  --dsw-elevation-stroke-color: var(--pmc-line);\n  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);\n  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);\n  box-sizing: border-box;\n  position: fixed;\n  z-index: 1100;\n  display: flex;\n  flex-direction: column;\n  container: pmc / inline-size;\n  overflow: hidden auto;\n  overscroll-behavior: contain;\n  border: 0;\n  border-radius: var(--dsw-radius-lg);\n  background: var(--pmc-surface);\n  box-shadow: var(--dsw-elevation-prominent);\n  color: var(--pmc-ink);\n  font: inherit;\n  font-size: 13px;\n  line-height: 20px;\n  animation: pmc-in 110ms ease-out;\n}\n.pmc-panel *, .pmc-panel *::before, .pmc-panel *::after { box-sizing: border-box; }\n.pmc-panel svg { display: block; flex: none; width: 16px; height: 16px; }\n.pmc-panel button {\n  appearance: none;\n  border: 0;\n  border-radius: var(--dsw-radius-sm);\n  color: inherit;\n  background: transparent;\n  font: inherit;\n  cursor: pointer;\n  transition: background-color 100ms ease, color 100ms ease;\n}\n.pmc-panel button:focus-visible, .pmc-messages:focus-visible, .pmc-effort-control :is(.pmc-segments, .pmc-track):has(.pmc-range:focus-visible) {\n  outline: 2px solid var(--pmc-ring);\n  outline-offset: -2px;\n}\n.pmc-panel button:is(:disabled, [aria-disabled=\"true\"]) { opacity: .52; cursor: default; }\n.pmc-panel button:active:not(:disabled, [aria-disabled=\"true\"]) { background: var(--pmc-line); }\n@keyframes pmc-in { from { opacity: 0; transform: translateY(3px); } }\n\n/* Keep the current route visible even when browsing another maker. */\n.pmc-header {\n  display: flex;\n  align-items: center;\n  gap: 2px;\n  flex: none;\n  min-height: 52px;\n  padding: 6px 10px 6px var(--pmc-pad);\n  border-bottom: 1px solid var(--pmc-line);\n}\n.pmc-mark { display: grid; place-items: center; width: 20px; color: var(--pmc-accent); margin-inline-end: 6px; }\n.pmc-mark svg { width: 19px; height: 19px; }\n.pmc-heading { flex: 1; display: flex; align-items: center; min-width: 0; gap: 10px; margin-inline-end: 8px; }\n.pmc-title, .pmc-meta, .pmc-provider-name, .pmc-column-title, .pmc-step, .pmc-value, .pmc-model-name {\n  min-width: 0;\n  overflow: hidden;\n  white-space: nowrap;\n  text-overflow: ellipsis;\n}\n.pmc-title { font-size: 14px; line-height: 20px; font-weight: 600; }\n.pmc-meta { font-size: 12px; line-height: 16px; color: var(--pmc-muted); max-width: 44%; }\n.pmc-header .pmc-icon-button {\n  flex: none;\n  display: grid;\n  place-items: center;\n  width: 32px;\n  height: 32px;\n  padding: 0;\n  color: var(--pmc-muted);\n}\n.pmc-navigation { display: flex; align-items: center; gap: 2px; }\n.pmc-navigation::after { content: ''; width: 1px; height: 16px; margin-inline: 4px; background: var(--pmc-line); }\n.pmc-page { font-variant-numeric: tabular-nums; font-size: 12px; color: var(--pmc-muted); white-space: nowrap; }\n\n/* The narrow maker strip scrolls the same row of full-width columns. */\n.pmc-makers {\n  flex: none;\n  display: flex;\n  overflow-x: auto;\n  padding-inline: 6px;\n  overscroll-behavior-inline: contain;\n  scrollbar-width: none;\n  box-shadow: inset 0 -1px var(--pmc-line);\n}\n.pmc-makers button {\n  flex: 0 0 auto;\n  position: relative;\n  min-height: var(--pmc-row);\n  padding: 0 10px;\n  color: var(--pmc-muted);\n  font-weight: 500;\n}\n.pmc-makers button[aria-pressed=\"true\"] { color: var(--pmc-accent-ink); }\n.pmc-makers button[aria-pressed=\"true\"]::after {\n  content: '';\n  position: absolute;\n  inset: auto 10px 0;\n  height: 2px;\n  border-radius: 2px;\n  background: var(--pmc-accent);\n}\n.pmc-columns {\n  display: flex;\n  flex: 1 1 0;\n  min-height: 100px;\n  overflow: auto hidden;\n  overscroll-behavior: contain;\n  scroll-snap-type: x mandatory;\n  scrollbar-width: none;\n}\n.pmc-makers::-webkit-scrollbar, .pmc-columns::-webkit-scrollbar { display: none; }\n.pmc-column {\n  flex: 0 0 calc(100% / var(--pmc-visible));\n  min-width: 0;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n  scroll-snap-align: start;\n}\n.pmc-column + .pmc-column { border-inline-start: 1px solid var(--pmc-line); }\n.pmc-column-header {\n  display: flex;\n  flex: none;\n  align-items: center;\n  gap: 8px;\n  min-height: 36px;\n  padding: 10px var(--pmc-pad) 6px;\n}\n.pmc-column-title { font-size: 13px; font-weight: 600; }\n.pmc-count {\n  color: var(--pmc-muted);\n  font-size: 11px;\n  line-height: 16px;\n  font-variant-numeric: tabular-nums;\n}\n.pmc-column-body {\n  flex: 1;\n  min-height: 0;\n  padding: 0 6px 8px;\n  overflow-y: auto;\n  overscroll-behavior-y: contain;\n  scroll-padding-top: 28px;\n  scrollbar-width: thin;\n}\n.pmc-makers + .pmc-columns { min-height: 72px; }\n.pmc-makers + .pmc-columns .pmc-column-body { padding-block-start: 4px; }\n.pmc-provider + .pmc-provider { margin-top: 6px; }\n.pmc-provider-heading {\n  position: sticky;\n  top: 0;\n  z-index: 1;\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  min-height: 28px;\n  padding: 4px 10px;\n  color: var(--pmc-muted);\n  font-size: 12px;\n  line-height: 18px;\n  font-weight: 500;\n  background: var(--pmc-surface);\n}\n.pmc-provider-heading::after { content: ''; flex: 1; height: 1px; background: var(--pmc-line); }\n.pmc-provider-heading .pmc-pool-tag { max-width: 52%; }\n.pmc-model {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  width: 100%;\n  min-height: var(--pmc-row);\n  padding: 6px 10px;\n  text-align: start;\n}\n.pmc-model-name { flex: 1; }\n.pmc-model[role=\"radio\"][aria-checked=\"true\"] {\n  color: var(--pmc-accent-ink);\n  background: var(--pmc-picked);\n  font-weight: 550;\n}\n.pmc-model[aria-checked=\"true\"] .pmc-model-name { white-space: normal; overflow-wrap: anywhere; }\n.pmc-model .pmc-tick { color: var(--pmc-accent); }\n.pmc-model[role=\"radio\"]:focus-visible:not([aria-checked=\"true\"]) { background: var(--pmc-hover); }\n.pmc-model[role=\"radio\"]:disabled { opacity: .68; }\n.pmc-model[role=\"radio\"]:disabled:has(.pmc-spinner) { opacity: 1; }\n\n/* Catalog tags and the one account-pool badge per provider. */\n.pmc-badge {\n  display: inline-block;\n  flex: none;\n  max-width: 96px;\n  padding: 0 6px;\n  overflow: hidden;\n  border-radius: 5px;\n  background: color-mix(in srgb, var(--pmc-tone, var(--pmc-muted)) 11%, transparent);\n  color: color-mix(in srgb, var(--pmc-tone, var(--pmc-muted)) 50%, var(--pmc-ink));\n  font-size: 11px;\n  font-weight: 500;\n  line-height: 18px;\n  white-space: nowrap;\n  text-overflow: ellipsis;\n}\n.pmc-badge[data-tone=\"info\"] { --pmc-tone: var(--pmc-accent); }\n.pmc-badge[data-tone=\"success\"] { --pmc-tone: var(--dsw-alias-state-success-primary); }\n.pmc-badge[data-tone=\"warning\"] { --pmc-tone: var(--dsw-alias-state-warn-primary); }\n\n/* One fixed control bar. The actual number of levels comes from the model. */\n.pmc-footer {\n  display: flex;\n  flex: none;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 4px 24px;\n  padding: 9px 8px 10px var(--pmc-pad);\n  border-top: 1px solid var(--pmc-line);\n  background: color-mix(in srgb, var(--pmc-ink) 2.5%, transparent);\n}\n.pmc-setting-label { display: inline-flex; align-items: center; gap: 7px; font-weight: 500; white-space: nowrap; }\n.pmc-setting-label svg { color: var(--pmc-muted); }\n.pmc-effort { flex: 1; min-width: 0; min-height: var(--pmc-row); display: flex; align-items: center; gap: 14px; }\n.pmc-effort-control { flex: 1; min-width: 0; max-width: 460px; display: flex; align-items: center; gap: 12px; }\n.pmc-effort-control[data-disabled=\"true\"] { opacity: .58; }\n.pmc-segments, .pmc-track {\n  position: relative;\n  flex: 1;\n  min-width: 0;\n  height: var(--pmc-control);\n  border-radius: 10px;\n}\n.pmc-segments {\n  display: grid;\n  grid-template-columns: repeat(var(--pmc-count), minmax(0, 1fr));\n  align-items: center;\n  padding: 3px;\n  background: var(--pmc-hover);\n}\n.pmc-segments::before {\n  content: '';\n  position: absolute;\n  inset: 3px auto 3px 3px;\n  width: calc((100% - 6px) / var(--pmc-count));\n  border-radius: 7px;\n  background: var(--dsw-alias-bg-layer-3, var(--pmc-surface));\n  box-shadow: var(--dsw-elevation-panel);\n  transform: translateX(calc(100% * var(--pmc-index)));\n  transition: transform 130ms ease-out;\n}\n.pmc-step { position: relative; text-align: center; padding: 0 2px; color: var(--pmc-muted); font-size: 12px; }\n.pmc-step[data-active=\"true\"] { color: var(--pmc-ink); font-weight: 600; }\n.pmc-value {\n  flex: 0 1 auto;\n  max-width: 45%;\n  font-size: 12px;\n  font-weight: 550;\n  color: var(--pmc-accent-ink);\n}\n.pmc-value:only-child { max-width: 100%; }\n.pmc-track + .pmc-value { flex-basis: 9em; text-align: end; }\n.pmc-rail, .pmc-rail::before, .pmc-dot, .pmc-thumb { position: absolute; border-radius: 999px; corner-shape: round; }\n.pmc-rail { inset: calc(50% - 1.5px) 8px auto; height: 3px; background: var(--pmc-line); }\n.pmc-rail::before { content: ''; inset: 0 auto 0 0; width: var(--pmc-progress); background: var(--pmc-accent); }\n.pmc-dot, .pmc-thumb { top: 50%; transform: translate(-50%, -50%); }\n.pmc-dot { width: 5px; height: 5px; background: var(--dsw-alias-label-tertiary); }\n.pmc-dot[data-filled=\"true\"] { background: var(--pmc-accent); }\n.pmc-thumb {\n  left: var(--pmc-progress);\n  width: 16px;\n  height: 16px;\n  background: var(--pmc-surface);\n  border: 3px solid var(--pmc-accent);\n  box-shadow: var(--dsw-elevation-panel);\n}\n.pmc-range {\n  position: absolute;\n  inset: 0;\n  width: 100%;\n  height: 100%;\n  margin: 0;\n  padding: 0;\n  border: 0;\n  opacity: 0;\n  cursor: pointer;\n  appearance: none;\n  touch-action: pan-y;\n}\n.pmc-segments .pmc-range { inset-inline: 3px; width: calc(100% - 6px); }\n.pmc-range::-webkit-slider-thumb { appearance: none; width: var(--pmc-hit); height: var(--pmc-control); }\n.pmc-range::-moz-range-thumb { width: var(--pmc-hit); height: var(--pmc-control); border: 0; }\n.pmc-range:disabled { cursor: default; }\n.pmc-team-switch { width: auto; gap: 14px; flex: none; margin-inline-start: auto; padding-inline: 8px; }\n.pmc-team-switch:only-child { margin-inline: 0 auto; padding-inline-start: 0; }\n.pmc-switch-track {\n  flex: none;\n  width: 36px;\n  height: 20px;\n  padding: 2px;\n  border-radius: 999px;\n  corner-shape: round;\n  background: var(--dsw-alias-border-l3);\n  transition: background-color 120ms ease;\n}\n.pmc-switch-track::before {\n  content: '';\n  display: block;\n  width: 16px;\n  height: 16px;\n  border-radius: 50%;\n  corner-shape: round;\n  background: var(--dsw-alias-switch-thumb);\n  box-shadow: var(--dsw-elevation-stroke);\n  transition: transform 120ms ease;\n}\n.pmc-team-switch[aria-checked=\"true\"] .pmc-switch-track { background: var(--pmc-accent); }\n.pmc-team-switch[aria-checked=\"true\"] .pmc-switch-track::before { background: var(--dsw-alias-label-primary-foreground); transform: translateX(16px); }\n.pmc-confirm { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; font-size: 12px; line-height: 18px; }\n.pmc-confirm-actions { display: flex; gap: 6px; margin-inline-start: auto; }\n.pmc-confirm-actions button { padding: 4px 12px; min-height: var(--pmc-row); box-shadow: inset 0 0 0 1px var(--pmc-line); }\n.pmc-confirm-actions button:first-child { color: var(--pmc-error-ink); }\n\n.pmc-empty { display: grid; place-items: center; flex: 1; padding: 16px; color: var(--pmc-muted); }\n.pmc-messages { flex: none; max-height: min(88px, 28%); overflow-y: auto; overscroll-behavior: contain; }\n.pmc-error {\n  margin: 6px 8px 0;\n  padding: 6px 10px;\n  border-radius: var(--dsw-radius-sm);\n  color: var(--pmc-error-ink);\n  background: var(--dsw-alias-interactive-bg-hover-danger);\n  font-size: 12px;\n  line-height: 18px;\n  overflow-wrap: anywhere;\n}\n.pmc-warning {\n  background: var(--dsw-alias-bg-module-platform);\n  color: color-mix(in srgb, var(--dsw-alias-state-warn-label) 55%, var(--pmc-ink));\n}\n.pmc-spinner {\n  flex: none;\n  display: inline-block;\n  width: 13px;\n  height: 13px;\n  border: 1.5px solid var(--pmc-line);\n  border-top-color: var(--pmc-accent);\n  border-radius: 50%;\n  corner-shape: round;\n  animation: pmc-spin .8s linear infinite;\n}\n@keyframes pmc-spin { to { transform: rotate(360deg); } }\n\n@container pmc (width < 600px) {\n  .pmc-heading { flex-direction: column; align-items: stretch; gap: 0; }\n  .pmc-meta { max-width: none; font-size: 11px; }\n  .pmc-footer { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 4px; padding: 4px 12px 10px; }\n  .pmc-effort { display: contents; }\n  .pmc-effort-control { grid-column: 1 / -1; grid-row: 2; max-width: none; }\n  .pmc-setting-label { gap: 5px; font-size: 12px; }\n  .pmc-effort > .pmc-setting-label { min-height: 32px; padding-inline-start: 4px; }\n  .pmc-team-switch { gap: 8px; padding-inline: 4px; }\n  .pmc-team-switch:only-child { width: 100%; justify-content: space-between; }\n  .pmc-team-switch:only-child, .pmc-confirm { grid-column: 1 / -1; }\n  .pmc-confirm { grid-row: 3; padding-top: 4px; }\n  .pmc-footer:has(.pmc-team-switch:only-child) { padding-block: 6px; }\n}\n@container pmc (width < 340px) {\n  .pmc-setting-label svg, .pmc-mark { display: none; }\n  .pmc-footer { padding-inline: 8px; }\n}\n@media (hover: hover) {\n  .pmc-trigger:hover:not(:disabled), .pmc-panel button:hover:not(:disabled, [aria-disabled=\"true\"], [role=\"radio\"][aria-checked=\"true\"]) { background: var(--pmc-hover); }\n  .pmc-model[role=\"radio\"][aria-checked=\"true\"]:hover:not(:disabled) { background: color-mix(in srgb, var(--pmc-accent) 17%, transparent); }\n}\n@media (pointer: coarse) {\n  .pmc-panel { --pmc-row: 44px; --pmc-control: 40px; }\n  .pmc-column { scroll-snap-stop: always; }\n  .pmc-header .pmc-icon-button { width: 36px; height: 36px; }\n  .pmc-header { padding-inline-end: 6px; }\n}\n@media (max-width: 600px) { .pmc-trigger { max-width: 240px; } }\n@container (max-width: 400px) {\n  .pmc-trigger:has(> .pmc-badge) { max-width: 42cqi; }\n  .pmc-trigger > .pmc-badge { padding-inline: 4px; }\n}\n@media (max-height: 420px) {\n  .pmc-header { min-height: 44px; padding-block: 3px; }\n  .pmc-footer { padding-block: 4px; }\n  .pmc-column-header { padding-block: 4px; min-height: 28px; }\n  .pmc-columns { min-height: 80px; }\n}\n@media (prefers-reduced-motion: reduce) {\n  .pmc-panel { animation: none; }\n  .pmc-panel button, .pmc-segments::before, .pmc-switch-track, .pmc-switch-track::before, .pmc-chevron { transition: none; }\n  .pmc-spinner { animation-duration: 2s; }\n}\n@media (forced-colors: active) {\n  .pmc-panel, .pmc-switch-track, .pmc-switch-track::before, .pmc-thumb, .pmc-rail, .pmc-step[data-active=\"true\"] { outline: 1px solid currentColor; }\n  .pmc-makers button[aria-pressed=\"true\"] { text-decoration: underline; }\n}\n";
+    const DICTIONARIES = {"en":{"trigger.select":"Select model","trigger.aria":"Select model, current {model}, provider {provider}","panel.title":"Select model","panel.columns":"Models by maker and provider","action.close":"Close model picker","action.reload":"Reload models","action.previous":"Previous model family","action.next":"Next model family","status.loading":"Loading models…","status.selecting":"Applying selection…","status.results":"{models} models · {sources} sources","status.empty":"No models available.","error.action":"Could not select model: {message}","error.noResult":"The model selection returned no result.","error.load":"Could not load models: {message}","error.writer":"This session is in use by another DSH instance. Close that instance and try again.","error.provider":"{name}: {message}","provider.account":"DeepSeek Account","provider.pool":"Account Pool","provider.numbered":"{name} ({index})","option.aria":"{model}, provider {provider}","effort.label":"Reasoning effort","effort.default":"Provider default","board.title":"Shared task board","board.description":"Toggle agent teamwork. Shared tasks appear in the Session panel. Enabling teamwork may increase token usage.","board.warning":"Disable agent teamwork? Tasks are kept, but cache reuse may drop and token usage may increase.","board.cancel":"Cancel","board.confirm":"Disable","board.failed":"Could not confirm the teamwork setting was saved: {message}","board.noResult":"The service returned no result.","family.deepseek":"DeepSeek","family.anthropic":"Anthropic","family.openai":"GPT","family.google":"Google","family.xai":"xAI","family.qwen":"Qwen","family.meta":"Meta","family.mistral":"Mistral","family.other":"Other"},"zh":{"trigger.select":"选择模型","trigger.aria":"选择模型，当前为 {model}，提供商为 {provider}","panel.title":"选择模型","panel.columns":"按厂商和提供商分组的模型","action.close":"关闭模型选择器","action.reload":"重新加载模型","action.previous":"上一家厂商","action.next":"下一家厂商","status.loading":"正在加载模型…","status.selecting":"正在应用选择…","status.results":"{models} 个模型 · {sources} 个来源","status.empty":"暂无可用模型。","error.action":"模型选择失败：{message}","error.noResult":"模型选择未返回结果。","error.load":"模型加载失败：{message}","error.writer":"此会话正被另一个 DSH 实例占用，请关闭该实例后重试。","error.provider":"{name}：{message}","provider.account":"DeepSeek 账户","provider.pool":"账号池","provider.numbered":"{name}（{index}）","option.aria":"{model}，提供商为 {provider}","effort.label":"推理等级","effort.default":"提供商默认","board.title":"共享任务板","board.description":"开关智能体团队协作。开启后可在会话面板查看共享任务，可能增加 token 用量。","board.warning":"关闭团队协作？已有任务会保留，可能影响缓存复用并增加 token 用量。","board.cancel":"取消","board.confirm":"确认关闭","board.failed":"无法确认协作设置已保存：{message}","board.noResult":"服务未返回结果。","family.deepseek":"DeepSeek","family.anthropic":"Anthropic","family.openai":"GPT","family.google":"Google","family.xai":"xAI","family.qwen":"通义千问","family.meta":"Meta","family.mistral":"Mistral","family.other":"其他"}};
 // Classification affects presentation only. Provider/model IDs remain opaque routing keys.
 const FAMILY_RULES = [
   ['deepseek', /(?:^|[^a-z])deepseek(?:$|[^a-z])/i],
@@ -26,6 +26,13 @@ function modelKey(provider, model) {
 function poolTagText(pool, label) {
   const name = label?.trim().replace(/^([^@\s]+)@[^@\s]+$/, '$1');
   return name ? `${pool} · ${name}` : pool;
+}
+
+// A routed pool can already include the localized prefix. The heading and
+// trigger each show a single badge, regardless of which pool format is used.
+function providerTitle(provider, poolLabel) {
+  const prefix = `${poolLabel} · `;
+  return provider.isPool && provider.name.startsWith(prefix) ? provider.name.slice(prefix.length) : provider.name;
 }
 
 function familyOf(group, model) {
@@ -189,10 +196,54 @@ function moveHighlight(choices, activeKey, horizontal, vertical) {
   return local[(row + vertical + local.length) % local.length].key;
 }
 
-function selectionFor(provider, model, current) {
+// One preference per exact route, shared by this browser's pickers. Read on
+// selection, never on render: opening an old session must not change its model.
+function createEffortMemory(getStorage = () => window.localStorage) {
+  const prefix = 'local-provider-model-picker:effort:';
+  const unsaved = new Map();
+  const get = key => {
+    if (unsaved.has(key)) return unsaved.get(key);
+    try {
+      const value = getStorage().getItem(prefix + key);
+      // Effort IDs are nonempty. An empty value records an explicit reset,
+      // distinct from a route the user has never configured on this device.
+      return value === '' ? null : value ?? undefined;
+    } catch { return undefined; }
+  };
+  const save = (key, effort) => {
+    try {
+      getStorage().setItem(prefix + key, effort ?? '');
+      unsaved.delete(key);
+    } catch {
+      // Storage can be blocked or full. Keep even a reset for this page.
+      unsaved.set(key, effort ?? null);
+    }
+  };
+  return { get, save };
+}
+
+function selectionFor(provider, model, current, remembered) {
   const same = current?.provider === provider && current?.model === model.id;
-  const reasoningEffort = same ? current.reasoningEffort ?? model.reasoning?.defaultEffort : model.reasoning?.defaultEffort;
+  const supported = model.reasoning?.efforts?.some(level => level.id === remembered);
+  const preferred = same ? current.reasoningEffort : supported ? remembered : undefined;
+  const reasoningEffort = preferred ?? model.reasoning?.defaultEffort;
   return { provider, model: model.id, ...(reasoningEffort === undefined ? {} : { reasoningEffort }) };
+}
+
+async function selectAndRemember(controller, memory, selection, current, currentModel) {
+  const result = await controller.select(selection);
+  if (!result?.ok || !current || !currentModel) return result;
+  const key = modelKey(current.provider, current.model);
+  if (current.provider === selection.provider && current.model === selection.model) {
+    // Slider change, including a return to the provider default.
+    memory.save(key, selection.reasoningEffort);
+  } else if (current.reasoningEffort !== undefined && current.reasoningEffort !== currentModel.reasoning?.defaultEffort
+    && currentModel.reasoning?.efforts?.some(level => level.id === current.reasoningEffort) && memory.get(key) === undefined) {
+    // Seed an existing session's explicit level on first departure, without
+    // overwriting a choice already made in another session.
+    memory.save(key, current.reasoningEffort);
+  }
+  return result;
 }
 
 /**
@@ -219,21 +270,51 @@ function effortPercent(index, count) {
   return Math.max(0, Math.min(100, index / (count - 1) * 100));
 }
 
-// One menu-scale ladder: 4px card padding, 36px header, 26px column header,
-// 22px provider heading, 34px rows, the effort slider block and error pills.
-// `headingHidden` drops a heading the column already names for that provider.
-function desiredPanelHeight(columns, hasEffort, hasError, headingHidden) {
-  const rows = Math.max(0, ...columns.map(column => 26 + column.providers.reduce(
-    (height, group) => height + (headingHidden?.(group, column) ? 0 : 22) + group.models.length * 34, 0) + 6));
-  const chrome = 8 + 36 + (hasEffort ? 60 : 0) + (hasError ? 26 : 0);
-  return Math.min(540, Math.max(240, rows + chrome));
+// Choosing a model alone is not a request. Wait for its projection before
+// deciding whether turning off teamwork needs the user's confirmation.
+function teamToggleAction(enabled, lastUsed) {
+  if (lastUsed === undefined) return null;
+  if (!enabled) return 'enable';
+  return lastUsed === null ? 'disable' : 'confirm';
+}
+
+// Show whole maker columns even at intermediate window sizes. On a phone
+// the maker strip takes the place of the individual column headings.
+function visibleColumns(width, count) {
+  return Math.max(1, Math.min(count, 4, Math.floor(width / 232)));
+}
+
+function firstVisibleColumn(scrollLeft, width, count, visible) {
+  if (width <= 0) return 0;
+  return Math.max(0, Math.min(count - visible, Math.round(scrollLeft * visible / width)));
+}
+
+// Each segment needs enough space for an unambiguous label. Unusually long
+// names and large catalogs use the continuous track with one value instead.
+function effortFits(positions, width) {
+  if (!positions.length || positions.length > 6) return false;
+  const cell = width / positions.length;
+  return cell >= 44 && positions.every(({ name }) => {
+    const units = Array.from(name ?? '').reduce((total, ch) => total + (ch.codePointAt(0) > 255 ? 12 : 6.2), 0);
+    return units + 10 <= cell;
+  });
+}
+
+// Horizontal footer controls share one row, stacking on narrow panels.
+function desiredPanelHeight(columns, hasEffort, hasError, headingHidden, hasBoard = false, narrow = false, coarse = false) {
+  const row = coarse ? 44 : 36;
+  const rows = Math.max(0, ...columns.map(column => Math.max(72, column.providers.reduce(
+    (height, group, index) => height + (index ? 6 : 0) + (headingHidden?.(group, column) ? 0 : 28) + group.models.length * row, 0) + 8)));
+  const footer = narrow && hasEffort ? (coarse ? 101 : 87) : hasEffort || hasBoard ? row + 20 : 0;
+  const chrome = 52 + footer + (hasError ? 36 : 0);
+  return Math.min(540, Math.max(240, rows + (narrow ? row + 4 : 36) + chrome));
 }
 
 function panelGeometry(anchor, viewport, columnCount, desiredHeight) {
   const margin = 12;
   const availableWidth = Math.max(0, viewport.width - margin * 2);
   const availableHeight = Math.max(0, viewport.height - margin * 2);
-  const width = Math.min(Math.max(288, columnCount * 232 + 8), availableWidth);
+  const width = Math.min(Math.max(352, Math.min(columnCount, 4) * 256), availableWidth);
   const above = anchor.top - viewport.top - margin - 8;
   const height = Math.min(desiredHeight, availableHeight, above >= 220 ? above : availableHeight);
   const clamp = (value, low, high) => Math.max(low, Math.min(value, high));
@@ -254,13 +335,72 @@ function createPlugin(React, ReactDOM, css, dictionaries) {
     strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true, className, ...extra,
   }, ...paths.map((d, index) => h('path', { key: index, d })));
   const closeIcon = () => glyph(['M5 5l10 10M15 5L5 15']);
-  const checkIcon = () => glyph(['M4 10l4 4 8-8']);
+  const checkIcon = () => glyph(['M4 10l4 4 8-8'], 'pmc-tick', { strokeWidth: 2 });
+  const layersIcon = () => glyph(['M2 6l8-4 8 4-8 4z', 'M2 10l8 4 8-4', 'M2 14l8 4 8-4']);
+  const effortIcon = () => glyph(['M3 15a8 8 0 1 1 14 0', 'M10 12l4-5', 'M4 15h12']);
+  const boardIcon = () => glyph(['M4 3h12a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 16 17H4a1.5 1.5 0 0 1-1.5-1.5v-11A1.5 1.5 0 0 1 4 3Z', 'M6.5 6.5v6m3.5-6v3.5m3.5-3.5v5']);
   const spinner = () => h('span', { className: 'pmc-spinner', 'aria-hidden': true });
-  const copy = text => text ?? '';
   const focus = ref => ref.current?.focus({ preventScroll: true });
 
+  // Keep the native range for dragging, keyboard input and accessibility. A
+  // thumb one cell wide puts the native stops at the centers of the labels.
+  function EffortControl({ positions, index, disabled, id, t, setDraft, commit, schedule }) {
+    const track = React.useRef(null);
+    const dragging = React.useRef(false);
+    const [width, setWidth] = React.useState(0);
+    React.useLayoutEffect(() => {
+      const node = track.current;
+      const measure = () => setWidth(node.clientWidth);
+      measure();
+      if (typeof ResizeObserver === 'undefined') return;
+      const observer = new ResizeObserver(measure);
+      observer.observe(node);
+      return () => observer.disconnect();
+    }, []);
+    const count = positions.length;
+    const value = positions[index];
+    const segmented = count > 1 && effortFits(positions, width - 6);
+    const progress = `${effortPercent(index, count)}%`;
+    return h('div', { className: 'pmc-effort' },
+      h('span', { id: `${id}-effort-label`, className: 'pmc-setting-label' }, effortIcon(), t('effort.label')),
+      h('div', { ref: track, className: 'pmc-effort-control', 'data-disabled': disabled },
+        count === 1 ? h('span', { className: 'pmc-value', title: value.description }, value.name) : h('div', {
+          className: segmented ? 'pmc-segments' : 'pmc-track',
+          style: { '--pmc-count': count, '--pmc-index': index, '--pmc-progress': progress },
+        },
+          segmented ? positions.map((position, i) => h('span', {
+            key: position.effort ?? '', className: 'pmc-step', 'aria-hidden': true, 'data-active': i === index,
+          }, position.name)) : h('span', { className: 'pmc-rail', 'aria-hidden': true },
+            ...positions.map((position, i) => h('span', {
+              key: position.effort ?? '', className: 'pmc-dot', 'data-filled': i <= index,
+              style: { left: `${effortPercent(i, count)}%` },
+            })),
+            h('span', { className: 'pmc-thumb' }),
+          ),
+          h('input', {
+            id: `${id}-effort`, className: 'pmc-range', type: 'range', min: 0, max: count - 1, step: 1,
+            value: index, disabled, 'aria-labelledby': `${id}-effort-label`, 'aria-valuetext': value.name,
+            style: { '--pmc-hit': segmented ? `${(width - 6) / count}px` : '16px' },
+            title: value.description || value.name,
+            onPointerDown: () => { dragging.current = true; },
+            onInput: event => {
+              setDraft(Number(event.currentTarget.value));
+              // Assistive input may have no keyup. Never time out a slow drag.
+              if (!dragging.current) schedule();
+            },
+            onPointerCancel: () => { dragging.current = false; setDraft(null); },
+            onPointerUp: () => { dragging.current = false; commit(); },
+            onBlur: () => { dragging.current = false; commit(); },
+            onKeyUp: commit,
+          }),
+        ),
+        !segmented && count > 1 ? h('span', { className: 'pmc-value', 'aria-hidden': true, title: value.name }, value.name) : null,
+      ),
+    );
+  }
+
   function Picker(props) {
-    const { controller, locale, t, locked } = props;
+    const { controller, locale, t, locked, effortMemory } = props;
     const store = controller.store;
     const subscribe = React.useCallback(fn => store.subscribe(fn), [store]);
     const snapshot = React.useCallback(() => store.getSnapshot() ?? EMPTY_STATE, [store]);
@@ -269,17 +409,28 @@ function createPlugin(React, ReactDOM, css, dictionaries) {
     const localeSnapshot = React.useCallback(() => locale.getSnapshot(), [locale]);
     const language = React.useSyncExternalStore(localeSubscribe, localeSnapshot, localeSnapshot).active;
     const unavailable = props.useSession(session => session.subagent !== null || session.removed);
+    const listedChild = props.useSessions?.(sessions => sessions.byId?.[props.sessionId]?.origin === 'subagent');
+    const teamEnabled = props.useProjection?.('agentTeam', team => team?.enabled);
+    const lastUsed = props.useProjection?.('modelSelection', selection => selection?.lastUsed);
+    const teamAccess = props.useAccess?.('agentTeams/setEnabled');
+    const hasBoard = !unavailable && !listedChild && teamAccess !== false && !!props.setTeamEnabled && typeof teamEnabled === 'boolean';
+    const teamAction = teamToggleAction(teamEnabled, lastUsed);
     const [open, setOpen] = React.useState(false);
+    const [confirming, setConfirming] = React.useState(false);
+    const [teamSaving, setTeamSaving] = React.useState(false);
+    const [teamFailure, setTeamFailure] = React.useState(null);
     const [activeKey, setActiveKey] = React.useState(null);
     const [error, setError] = React.useState(null);
     const [localBusy, setLocalBusy] = React.useState(false);
     const [position, setPosition] = React.useState(null);
-    const [overflowing, setOverflowing] = React.useState(false);
+    const [firstColumn, setFirstColumn] = React.useState(0);
     const [draftIndex, setDraftIndex] = React.useState(null);
     const [suppressRing, setSuppressRing] = React.useState(false);
     const triggerRef = React.useRef(null);
+    const teamSwitch = React.useRef(null);
     const panelRef = React.useRef(null);
     const columnsRef = React.useRef(null);
+    const makersRef = React.useRef(null);
     const optionRefs = React.useRef(new Map());
     const draftRef = React.useRef(null);
     const commitTimer = React.useRef(null);
@@ -289,14 +440,19 @@ function createPlugin(React, ReactDOM, css, dictionaries) {
     const submitting = React.useRef(false);
     const shouldFocusOption = React.useRef(false);
     const restoreTriggerFocus = React.useRef(false);
+    const pendingFocus = React.useRef(null);
     const id = React.useId();
-    const busy = localBusy || state.pending !== null;
+    const busy = localBusy || teamSaving || state.pending !== null;
     const disabled = locked || unavailable || busy;
     const groups = React.useMemo(() => state.groups.map(group => ({
       ...group, name: group.id === 'deepseek-account' ? t('provider.account') : group.name,
     })), [state.groups, language, t]);
     const columns = React.useMemo(() => buildColumns(groups, { poolLabel: t('provider.pool') }), [groups]);
     const choices = React.useMemo(() => flattenColumns(columns), [columns]);
+    const visible = visibleColumns(position?.width ?? 0, columns.length);
+    const overflow = columns.length > visible;
+    const makerStrip = overflow && visible === 1;
+    const first = Math.max(0, Math.min(firstColumn, columns.length - visible));
     const currentGroup = groups.find(group => group.id === state.current?.provider);
     const currentModel = currentGroup?.models.find(model => model.id === state.current?.model);
     const currentKey = currentModel ? modelKey(currentGroup.id, currentModel.id) : null;
@@ -323,8 +479,10 @@ function createPlugin(React, ReactDOM, css, dictionaries) {
       refresh();
       return () => { disposed = true; clearTimeout(timer); };
     }, [poolKey, props.sessionId, props.rpc, running, open]);
-    const highlighted = choices.some(choice => choice.key === activeKey) ? activeKey
-      : choices.some(choice => choice.key === currentKey) ? currentKey : choices[0]?.key ?? null;
+    const active = choices.find(choice => choice.key === activeKey) ?? currentChoice ?? choices[0];
+    const highlighted = active?.key;
+    const tabKey = active && active.columnIndex >= first && active.columnIndex < first + visible
+      ? highlighted : choices.find(choice => choice.columnIndex === first)?.key;
     const reasoning = currentModel?.reasoning;
     const effectiveEffort = state.current?.reasoningEffort ?? reasoning?.defaultEffort;
     const { positions, index: effortIndex } = React.useMemo(
@@ -335,13 +493,18 @@ function createPlugin(React, ReactDOM, css, dictionaries) {
     const effortName = positions[effortIndex]?.name;
     const loading = state.status === 'loading' || state.status === 'idle';
     const shownError = error ?? (state.error ? t('error.load', { message: state.error }) : null);
-    const providerName = provider => provider.ordinal === null ? provider.name : t('provider.numbered', { name: provider.name, index: provider.ordinal });
+    const providerName = provider => {
+      const name = providerTitle(provider, t('provider.pool'));
+      return provider.ordinal === null ? name : t('provider.numbered', { name, index: provider.ordinal });
+    };
     const routeLabel = (provider, selected) => provider.isPool ? [t('provider.pool'), providerName(provider), selected && account].filter(Boolean).join(' · ') : providerName(provider);
     // A single provider is named by its column already; repeat it only when the
     // reseller label says something the maker column does not.
     const headingHidden = (provider, column) => !provider.isPool && column.providers.length === 1
       && provider.name.trim().toLocaleLowerCase() === t(`family.${column.id}`).trim().toLocaleLowerCase();
-    const height = desiredPanelHeight(columns, hasEffort, !!shownError || state.failures.length > 0, headingHidden);
+    const coarse = props.useMediaQuery('(pointer: coarse)');
+    const height = desiredPanelHeight(columns, hasEffort, !!shownError || state.failures.length > 0 || !!teamFailure,
+      headingHidden, hasBoard, (position?.width ?? 0) < 600, coarse);
     const resolveText = text => {
       if (typeof text === 'string') return text;
       return text?.[language] ?? text?.[language.split('-')[0]] ?? text?.en ?? '';
@@ -387,6 +550,39 @@ function createPlugin(React, ReactDOM, css, dictionaries) {
       setDraftIndex(null);
       setOpen(false);
     }, []);
+    React.useEffect(() => {
+      if (!open || !hasBoard || teamAction !== 'confirm') setConfirming(false);
+    }, [open, hasBoard, teamAction]);
+    const cancelDisable = React.useCallback(() => {
+      setConfirming(false);
+      pendingFocus.current = teamSwitch;
+    }, []);
+    React.useLayoutEffect(() => {
+      if (!open || busy) return;
+      // Native disabled controls can lose keyboard focus during a save. Only
+      // restore it if that control is still here and focus hasn't moved on.
+      const target = pendingFocus.current === teamSwitch ? teamSwitch.current : pendingFocus.current;
+      pendingFocus.current = null;
+      if (target && document.activeElement === document.body && panelRef.current?.contains(target)) target.focus({ preventScroll: true });
+    }, [open, confirming, busy]);
+    const toggleTeam = async () => {
+      if (!hasBoard || disabled || submitting.current || teamAction === null) return;
+      if (teamAction === 'confirm' && !confirming) { setConfirming(true); return; }
+      submitting.current = true;
+      pendingFocus.current = teamSwitch;
+      setConfirming(false);
+      setTeamSaving(true);
+      setTeamFailure(null);
+      try {
+        const result = await props.setTeamEnabled(teamAction === 'enable');
+        if (!result?.ok) throw new Error(result?.error?.message || t('board.noResult'));
+      } catch (reason) {
+        if (alive.current) setTeamFailure(t('board.failed', { message: reason instanceof Error ? reason.message : String(reason) }));
+      } finally {
+        submitting.current = false;
+        if (alive.current) setTeamSaving(false);
+      }
+    };
     React.useLayoutEffect(() => {
       if (open || busy || !restoreTriggerFocus.current) return;
       restoreTriggerFocus.current = false;
@@ -402,9 +598,11 @@ function createPlugin(React, ReactDOM, css, dictionaries) {
       if (disabled) return;
       epoch.current += 1;
       setActiveKey(currentKey);
+      setFirstColumn(0);
       setPosition(null);
       setSuppressRing(false);
       restoreTriggerFocus.current = false;
+      pendingFocus.current = null;
       shouldFocusOption.current = true;
       setOpen(true);
       reload();
@@ -412,11 +610,12 @@ function createPlugin(React, ReactDOM, css, dictionaries) {
     const submit = async (selection, closeAfter = true) => {
       if (disabled || submitting.current) return;
       submitting.current = true;
+      pendingFocus.current = document.activeElement;
       setLocalBusy(true);
       setError(null);
       const started = epoch.current;
       try {
-        const result = await controller.select(selection);
+        const result = await selectAndRemember(controller, effortMemory, selection, state.current, currentModel);
         if (!alive.current || epoch.current !== started) return;
         if (!result?.ok) {
           const failure = result?.error;
@@ -438,9 +637,10 @@ function createPlugin(React, ReactDOM, css, dictionaries) {
     const choose = choice => {
       if (!choice || disabled) return;
       if (choice.key === currentKey) { setSuppressRing(true); close(true); return; }
-      void submit(selectionFor(choice.provider.id, choice.model, state.current));
+      void submit(selectionFor(choice.provider.id, choice.model, state.current, effortMemory.get(choice.key)));
     };
     const setDraft = value => {
+      if (commitTimer.current) { clearTimeout(commitTimer.current); commitTimer.current = null; }
       draftRef.current = value;
       setDraftIndex(value);
     };
@@ -460,20 +660,20 @@ function createPlugin(React, ReactDOM, css, dictionaries) {
       }, false);
     };
     const scheduleEffort = () => {
-      if (commitTimer.current) clearTimeout(commitTimer.current);
       commitTimer.current = setTimeout(() => { commitTimer.current = null; commitEffort(); }, 400);
     };
-    // Provider headings pin while their group scrolls; the fill appears only when
-    // content is actually underneath, matching the shared menu group treatment.
-    const syncStuck = React.useCallback(() => {
-      for (const body of columnsRef.current?.querySelectorAll('.pmc-column-body') ?? []) {
-        for (const group of body.querySelectorAll('.pmc-provider')) {
-          const heading = group.querySelector('.pmc-provider-heading');
-          // Strictly past the group's top: the first heading is not pinned at rest.
-          if (heading) heading.dataset.stuck = body.scrollTop > group.offsetTop ? 'true' : 'false';
-        }
-      }
-    }, []);
+    // Maker shortcuts only scroll the existing columns. They never submit a
+    // model or reset a provider's vertical scroll position.
+    const scrollToColumn = index => {
+      const node = columnsRef.current;
+      if (!node || index < 0 || index > columns.length - visible) return;
+      node.scrollTo({ left: node.clientWidth * index / visible, behavior: 'instant' });
+      setFirstColumn(index);
+    };
+    const syncColumns = node => setFirstColumn(firstVisibleColumn(node.scrollLeft, node.clientWidth, columns.length, visible));
+    React.useLayoutEffect(() => {
+      if (open && makerStrip) makersRef.current?.children[first]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }, [open, first, makerStrip]);
 
     React.useLayoutEffect(() => {
       if (!open) return;
@@ -487,13 +687,8 @@ function createPlugin(React, ReactDOM, css, dictionaries) {
           width: viewport?.width ?? window.innerWidth, height: viewport?.height ?? window.innerHeight,
         }, columns.length, height);
         setPosition(previous => previous && Object.keys(next).every(key => previous[key] === next[key]) ? previous : next);
-        const scroll = columnsRef.current;
-        setOverflowing(!!scroll && scroll.scrollWidth > scroll.clientWidth + 1);
-        syncStuck();
       };
       measure();
-      const bodies = [...columnsRef.current?.querySelectorAll('.pmc-column-body') ?? []];
-      for (const body of bodies) body.addEventListener('scroll', syncStuck, { passive: true });
       window.addEventListener('resize', measure);
       window.addEventListener('scroll', measure, true);
       window.visualViewport?.addEventListener('resize', measure);
@@ -502,23 +697,19 @@ function createPlugin(React, ReactDOM, css, dictionaries) {
       observer?.observe(triggerRef.current);
       observer?.observe(panelRef.current);
       return () => {
-        for (const body of bodies) body.removeEventListener('scroll', syncStuck);
         window.removeEventListener('resize', measure);
         window.removeEventListener('scroll', measure, true);
         window.visualViewport?.removeEventListener('resize', measure);
         window.visualViewport?.removeEventListener('scroll', measure);
         observer?.disconnect();
       };
-    }, [open, columns.length, height, syncStuck]);
-    React.useLayoutEffect(() => {
-      if (open) syncStuck();
-    });
+    }, [open, columns.length, height]);
     React.useLayoutEffect(() => {
       if (!open || !position || !shouldFocusOption.current) return;
       shouldFocusOption.current = false;
-      if (window.matchMedia('(pointer: coarse)').matches || !highlighted) focus(triggerRef);
+      if (coarse || !highlighted) focus(triggerRef);
       else optionRefs.current.get(highlighted)?.focus({ preventScroll: true });
-    }, [open, position, highlighted]);
+    }, [open, position, highlighted, coarse]);
     React.useEffect(() => {
       if (!open) return;
       const outside = event => {
@@ -529,7 +720,8 @@ function createPlugin(React, ReactDOM, css, dictionaries) {
         if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented) return;
         event.preventDefault();
         event.stopPropagation();
-        close(true);
+        if (confirming) cancelDisable();
+        else close(true);
       };
       document.addEventListener('pointerdown', outside);
       document.addEventListener('keydown', escape);
@@ -537,31 +729,43 @@ function createPlugin(React, ReactDOM, css, dictionaries) {
         document.removeEventListener('pointerdown', outside);
         document.removeEventListener('keydown', escape);
       };
-    }, [open, close]);
+    }, [open, close, confirming, cancelDisable]);
     React.useLayoutEffect(() => {
-      if (open && position && highlighted) optionRefs.current.get(highlighted)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    }, [open, position?.width, highlighted]);
+      if (!open || !position || !highlighted) return;
+      optionRefs.current.get(highlighted)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      if (columnsRef.current) syncColumns(columnsRef.current);
+    }, [open, position?.width, highlighted, columns.length]);
 
     const onPanelKeyDown = event => {
       if (event.nativeEvent.isComposing) return;
       const inOption = event.target?.dataset?.pmcOption !== undefined;
       const inTrigger = event.target === triggerRef.current;
+      if (makersRef.current?.contains(event.target) && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
+        event.preventDefault();
+        const target = event.key === 'Home' ? 0 : event.key === 'End' ? columns.length - 1
+          : (first + (event.key === 'ArrowLeft' ? -1 : 1) + columns.length) % columns.length;
+        scrollToColumn(target);
+        makersRef.current.children[target].focus({ preventScroll: true });
+        return;
+      }
       if ((event.key === 'ArrowDown' || event.key === 'ArrowUp' || inOption && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) && (inOption || inTrigger)) {
         event.preventDefault();
         if (disabled) return;
-        const next = moveHighlight(choices, highlighted, event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0, event.key === 'ArrowUp' ? -1 : 1);
+        const next = moveHighlight(choices, inTrigger ? tabKey : highlighted, event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0, event.key === 'ArrowUp' ? -1 : 1);
         setActiveKey(next);
-        if (!inTrigger && next) optionRefs.current.get(next)?.focus({ preventScroll: true });
+        if (next) optionRefs.current.get(next)?.focus({ preventScroll: true });
       } else if ((event.key === 'Home' || event.key === 'End') && inOption) {
         event.preventDefault();
         const local = choices.filter(choice => choice.columnIndex === choices.find(item => item.key === highlighted)?.columnIndex);
         const next = (event.key === 'Home' ? local[0] : local.at(-1))?.key;
         if (next) { setActiveKey(next); optionRefs.current.get(next)?.focus({ preventScroll: true }); }
       } else if (event.key === 'Tab') {
-        const stops = [triggerRef.current, ...panelRef.current.querySelectorAll('button,input,[tabindex="0"]')].filter(node => node && !node.disabled && node.tabIndex >= 0);
+        const stops = [...panelRef.current.querySelectorAll('button,input,[tabindex="0"]')].filter(node => !node.disabled && node.tabIndex >= 0);
         const index = stops.indexOf(document.activeElement);
         if (event.shiftKey && index <= 0) {
           event.preventDefault(); close(true);
+        } else if (!event.shiftKey && inTrigger && stops.length) {
+          event.preventDefault(); stops[0].focus();
         } else if (!event.shiftKey && index === stops.length - 1) {
           event.preventDefault(); close(true);
         }
@@ -576,33 +780,56 @@ function createPlugin(React, ReactDOM, css, dictionaries) {
     const aria = currentModel ? t('trigger.aria', { model: label, provider: source }) : t('trigger.select');
     const errors = [
       shownError ? h('div', { key: 'error', className: 'pmc-error', role: 'alert' }, shownError) : null,
+      hasBoard && teamFailure ? h('div', { key: 'team', className: 'pmc-error', role: 'alert' }, teamFailure) : null,
       state.failures.length ? h('div', { key: 'failures', className: 'pmc-error pmc-warning', role: 'status' },
         ...state.failures.map(failure => h('div', { key: failure.id }, t('error.provider', { name: failure.name, message: failure.message })))) : null,
     ].filter(Boolean);
-    const effortValue = positions[sliderIndex]?.name ?? t('effort.default');
+    const displaySource = currentProvider?.isPool ? `${providerName(currentProvider)} · ${poolTagText(t('provider.pool'), account)}` : source;
+    const info = busy ? t('status.selecting') : loading ? t('status.loading')
+      : displaySource || t('status.results', { models: choices.length, sources: countSources(choices) });
+    const pageButton = (offset, text, path) => {
+      const target = first + offset;
+      return h('button', {
+        type: 'button', className: 'pmc-icon-button', title: text, 'aria-label': text, 'aria-controls': `${id}-columns`,
+        'aria-disabled': target < 0 || target > columns.length - visible,
+        onClick: () => scrollToColumn(target),
+      }, glyph([path]));
+    };
     const panel = open ? h('section', {
       id: `${id}-panel`, ref: panelRef, className: 'pmc-panel', role: 'dialog', 'aria-label': t('panel.title'),
-      'aria-busy': busy, onKeyDown: onPanelKeyDown,
-      style: position ? { ...position, visibility: 'visible' } : { left: 0, top: 0, width: 288, height, visibility: 'hidden' },
+      'aria-busy': busy, 'data-menu-material': '', onKeyDown: onPanelKeyDown,
+      style: position ?? { left: 0, top: 0, width: 352, height, visibility: 'hidden' },
     },
       h('div', { className: 'pmc-header' },
+        h('span', { className: 'pmc-mark' }, busy || loading ? spinner() : layersIcon()),
         h('div', { className: 'pmc-heading' },
-          h('span', { className: 'pmc-title' }, t('panel.title')),
-          h('span', { className: 'pmc-meta', role: 'status', 'aria-live': 'polite' },
-            busy || loading ? spinner() : null,
-            busy ? t('status.selecting') : loading ? t('status.loading') : t('status.results', { models: choices.length, sources: countSources(choices) }),
-          ),
+          h('span', { className: 'pmc-title', title: label }, compactLabel),
+          h('span', { className: 'pmc-meta', role: 'status', title: info }, info),
         ),
-        h('button', { type: 'button', className: 'pmc-icon-button', title: t('action.reload'), 'aria-label': t('action.reload'), disabled: busy || loading, onClick: reload }, glyph(['M16 8a6 6 0 1 0 0 5M16 4v4h-4'])),
+        overflow && !makerStrip ? h('div', { className: 'pmc-navigation' },
+          pageButton(-1, t('action.previous'), 'M12 5l-5 5 5 5'),
+          h('span', { className: 'pmc-page', 'aria-live': 'polite' }, `${first + 1}–${first + visible} / ${columns.length}`),
+          pageButton(1, t('action.next'), 'M8 5l5 5-5 5'),
+        ) : null,
+        h('button', { type: 'button', className: 'pmc-icon-button', title: t('action.reload'), 'aria-label': t('action.reload'), disabled: busy || loading, onClick: reload }, glyph(['M16.5 8A6.75 6.75 0 1 0 16.3 13', 'M16.5 3v5h-5'])),
         h('button', { type: 'button', className: 'pmc-icon-button', title: t('action.close'), 'aria-label': t('action.close'), onClick: () => close(true) }, closeIcon()),
       ),
-      ...errors,
-      choices.length ? h('div', { className: 'pmc-columns', ref: columnsRef, id: `${id}-columns`, role: 'radiogroup', 'aria-label': t('panel.columns'), tabIndex: -1 },
+      errors.length ? h('div', { className: 'pmc-messages', tabIndex: 0 }, ...errors) : null,
+      makerStrip ? h('div', { className: 'pmc-makers', ref: makersRef, role: 'group', 'aria-label': t('panel.columns') },
+        ...columns.map((column, index) => h('button', {
+          key: column.id, type: 'button', 'aria-pressed': first === index, 'aria-controls': `${id}-column-${index}`,
+          tabIndex: first === index ? 0 : -1, onClick: () => scrollToColumn(index),
+        }, t(`family.${column.id}`))),
+      ) : null,
+      choices.length ? h('div', {
+        className: 'pmc-columns', ref: columnsRef, id: `${id}-columns`, role: 'radiogroup', 'aria-label': t('panel.columns'), tabIndex: -1,
+        onScroll: event => syncColumns(event.currentTarget), style: { '--pmc-visible': visible },
+      },
         ...columns.map((column, columnIndex) => {
           const familyLabel = t(`family.${column.id}`);
-          return h('section', { className: 'pmc-column', key: column.id, 'aria-labelledby': `${id}-column-${columnIndex}` },
-            h('header', { className: 'pmc-column-header' },
-              h('span', { id: `${id}-column-${columnIndex}`, className: 'pmc-column-title' }, familyLabel),
+          return h('section', { className: 'pmc-column', key: column.id, id: `${id}-column-${columnIndex}`, 'aria-label': familyLabel },
+            makerStrip ? null : h('header', { className: 'pmc-column-header' },
+              h('span', { className: 'pmc-column-title' }, familyLabel),
               h('span', { className: 'pmc-count', 'aria-hidden': true }, column.providers.reduce((sum, provider) => sum + provider.models.length, 0)),
             ),
             h('div', { className: 'pmc-column-body', tabIndex: -1 }, ...column.providers.map((provider, providerIndex) => {
@@ -615,6 +842,7 @@ function createPlugin(React, ReactDOM, css, dictionaries) {
               },
                 redundant ? null : h('div', { className: 'pmc-provider-heading', id: `${id}-provider-${columnIndex}-${providerIndex}`, title: providerName(provider) },
                   h('span', { className: 'pmc-provider-name' }, providerName(provider)),
+                  poolTag(provider, currentProvider === provider),
                 ),
                 ...provider.models.map(model => {
                   const key = modelKey(provider.id, model.id);
@@ -624,18 +852,17 @@ function createPlugin(React, ReactDOM, css, dictionaries) {
                   const tag = resolveText(model.badge?.text);
                   return h('button', {
                     type: 'button', role: 'radio', 'aria-checked': selected, className: 'pmc-model', key,
-                    'data-pmc-option': key, 'data-highlighted': key === highlighted, disabled,
+                    'data-pmc-option': key, disabled,
                     'aria-label': [t('option.aria', { model: model.name, provider: source }), tag].filter(Boolean).join(' · '),
                     title: [model.name, source, tag, model.description].filter(Boolean).join('\n'),
-                    tabIndex: key === highlighted ? 0 : -1,
+                    tabIndex: key === tabKey ? 0 : -1,
                     ref: node => { if (node) optionRefs.current.set(key, node); else optionRefs.current.delete(key); },
                     onFocus: () => setActiveKey(key),
                     onClick: () => choose({ key, provider, model, columnIndex }),
                   },
                     h('span', { className: 'pmc-model-name' }, model.name),
-                    poolTag(provider, selected),
                     badge(model, tag),
-                    h('span', { className: 'pmc-check' }, pending ? spinner() : selected ? checkIcon() : null),
+                    pending ? spinner() : selected ? checkIcon() : null,
                   );
                 }),
               );
@@ -643,37 +870,26 @@ function createPlugin(React, ReactDOM, css, dictionaries) {
           );
         }),
       ) : h('div', { className: 'pmc-empty', role: 'status' }, loading ? t('status.loading') : t('status.empty')),
-      hasEffort ? h('div', { className: 'pmc-effort' },
-        h('div', { className: 'pmc-effort-head' },
-          h('label', { htmlFor: `${id}-effort`, className: 'pmc-effort-label' }, t('effort.label')),
-          h('span', { className: 'pmc-effort-value' }, effortValue),
-        ),
-        h('div', {
-          className: 'pmc-track', 'data-disabled': disabled ? 'true' : 'false',
-          style: { '--pmc-progress': `${effortPercent(sliderIndex, positions.length)}%` },
+      hasEffort || hasBoard ? h('div', { className: 'pmc-footer' },
+        hasEffort ? h(EffortControl, {
+          key: currentKey, id, t, positions, index: sliderIndex, disabled, setDraft, commit: commitEffort, schedule: scheduleEffort,
+        }) : null,
+        !hasBoard ? null : confirming ? h('div', { className: 'pmc-confirm', role: 'group', 'aria-labelledby': `${id}-warning` },
+          h('span', { id: `${id}-warning` }, t('board.warning')),
+          h('div', { className: 'pmc-confirm-actions' },
+            h('button', { type: 'button', disabled: disabled || teamAction !== 'confirm', onClick: toggleTeam }, t('board.confirm')),
+            h('button', { type: 'button', autoFocus: true, onClick: cancelDisable }, t('board.cancel')),
+          ),
+        ) : h('button', {
+          type: 'button', className: 'pmc-model pmc-team-switch', role: 'switch', ref: teamSwitch,
+          'aria-checked': teamEnabled, title: t('board.description'), disabled: disabled || teamAction === null,
+          onClick: toggleTeam,
         },
-          h('span', { className: 'pmc-rail', 'aria-hidden': true }),
-          h('span', { className: 'pmc-fill', 'aria-hidden': true }),
-          ...positions.map((position, index) => h('span', {
-            key: index, className: 'pmc-dot', 'aria-hidden': true,
-            'data-filled': index <= sliderIndex ? 'true' : 'false',
-            'data-active': index === sliderIndex ? 'true' : 'false',
-            style: { '--pmc-position': `${effortPercent(index, positions.length)}%` },
-          })),
-          h('span', { className: 'pmc-thumb', 'aria-hidden': true, style: { '--pmc-position': `${effortPercent(sliderIndex, positions.length)}%` } }),
-          h('input', {
-            id: `${id}-effort`, className: 'pmc-range', type: 'range', min: 0, max: Math.max(0, positions.length - 1), step: 1,
-            value: sliderIndex, disabled,
-            'aria-label': t('effort.label'), 'aria-valuetext': positions[sliderIndex]?.name ?? t('effort.default'),
-            title: positions[sliderIndex]?.description ? copy(positions[sliderIndex].description) : undefined,
-            onInput: event => { setDraft(Number(event.currentTarget.value)); scheduleEffort(); },
-            onPointerUp: commitEffort,
-            onKeyUp: commitEffort,
-            onBlur: commitEffort,
-          }),
+          h('span', { className: 'pmc-setting-label' }, boardIcon(), t('board.title')),
+          teamSaving ? spinner() : null,
+          h('span', { className: 'pmc-switch-track', 'aria-hidden': true }),
         ),
       ) : null,
-      overflowing ? h('div', { className: 'pmc-hint' }, t('status.scroll')) : null,
     ) : null;
     return h('div', { className: 'pmc-root' },
       h('style', null, css),
@@ -703,10 +919,11 @@ function createPlugin(React, ReactDOM, css, dictionaries) {
   }
 
   return {
-    inject: ['slots', 'locale'],
+    inject: ['slots', 'locale', 'uiResponsive'],
     apply(ctx) {
       ctx.effect(() => ctx.locale.register(NS, dictionaries));
       const t = ctx.locale.bind(NS);
+      const effortMemory = createEffortMemory();
       // The shipped selector publishes its directory in a child activation.
       // Follow that service lifetime rather than making our entry wait on it.
       ctx.inject(['slots', 'modelDirectories'], scope => {
@@ -715,8 +932,14 @@ function createPlugin(React, ReactDOM, css, dictionaries) {
         // Smaller priorities win; keep the shipped selector registered as fallback.
         scope.slots.inject(SLOT, () => scope.slots.register({
           name: SLOT, priority: -1000, locale: NS,
-          inject: sessionId => ({ controller: directories.directoryFor(sessionId), locale: scope.locale, rpc: scope.get('connection')?.rpc }),
-        }, props => h(Picker, { ...props, key: props.sessionId, t })));
+          inject: sessionId => {
+            const teams = scope.get('remote.agentTeams');
+            return {
+              controller: directories.directoryFor(sessionId), locale: scope.locale, rpc: scope.get('connection')?.rpc,
+              setTeamEnabled: typeof teams?.setEnabled === 'function' ? enabled => teams.setEnabled(sessionId, enabled) : undefined,
+            };
+          },
+        }, props => h(Picker, { ...props, key: props.sessionId, t, effortMemory })));
       });
     },
   };

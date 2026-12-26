@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "提供商分栏模型选择器",
-    "description": "按模型厂商横向排列，同一厂商的多个提供商纵向分组；推理等级用模型选择器下方的滑块调整。"
+    "description": "按厂商分栏选择模型，分别记住每条模型路由的推理等级。主会话可在选择器底部直接开关共享任务板。"
   },
   "ui": {
     "trigger.select": "选择模型",
@@ -10,11 +10,12 @@
     "panel.columns": "按厂商和提供商分组的模型",
     "action.close": "关闭模型选择器",
     "action.reload": "重新加载模型",
+    "action.previous": "上一家厂商",
+    "action.next": "下一家厂商",
     "status.loading": "正在加载模型…",
     "status.selecting": "正在应用选择…",
     "status.results": "{models} 个模型 · {sources} 个来源",
     "status.empty": "暂无可用模型。",
-    "status.scroll": "可横向滚动查看其他提供商",
     "error.action": "模型选择失败：{message}",
     "error.noResult": "模型选择未返回结果。",
     "error.load": "模型加载失败：{message}",
@@ -26,6 +27,13 @@
     "option.aria": "{model}，提供商为 {provider}",
     "effort.label": "推理等级",
     "effort.default": "提供商默认",
+    "board.title": "共享任务板",
+    "board.description": "开关智能体团队协作。开启后可在会话面板查看共享任务，可能增加 token 用量。",
+    "board.warning": "关闭团队协作？已有任务会保留，可能影响缓存复用并增加 token 用量。",
+    "board.cancel": "取消",
+    "board.confirm": "确认关闭",
+    "board.failed": "无法确认协作设置已保存：{message}",
+    "board.noResult": "服务未返回结果。",
     "family.deepseek": "DeepSeek",
     "family.anthropic": "Anthropic",
     "family.openai": "GPT",
