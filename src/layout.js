@@ -281,6 +281,30 @@ export function firstVisibleColumn(scrollLeft, width, count, visible) {
   return Math.max(0, Math.min(count - visible, Math.round(scrollLeft * visible / width)));
 }
 
+// Free scrolling can stop between columns. The arrow in either direction
+// should reach the next boundary, including a partially hidden first/last one.
+export function columnPage(scrollLeft, width, count, visible) {
+  const first = firstVisibleColumn(scrollLeft, width, count, visible);
+  const offset = scrollLeft - first * width / visible;
+  return { first, previous: offset > 1 ? first : first - 1, next: offset < -1 ? first : first + 1 };
+}
+
+// Shift overrides the inner list. Otherwise a vertical wheel belongs to that
+// list for the entire gesture, even at its top or bottom.
+export function horizontalWheelDelta(event, width, verticalOverflow) {
+  const { deltaMode, deltaX, deltaY, shiftKey, ctrlKey, metaKey, altKey } = event;
+  if (ctrlKey || metaKey || altKey) return 0;
+  const horizontal = Math.abs(deltaX) > Math.abs(deltaY);
+  if (!horizontal && !shiftKey && verticalOverflow) return 0;
+  const unit = deltaMode === 1 ? 20 : deltaMode === 2 ? width : 1;
+  return (horizontal ? deltaX : deltaY) * unit;
+}
+
+export function dragAxis(dx, dy) {
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < 6) return null;
+  return Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+}
+
 // Each segment needs enough space for an unambiguous label. Unusually long
 // names and large catalogs use the continuous track with one value instead.
 export function effortFits(positions, width) {

@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { readFile, stat } from 'node:fs/promises';
 import vm from 'node:vm';
 import {
-  buildColumns, countSources, createEffortMemory, desiredPanelHeight, effortFits, effortPercent, effortPositions,
-  familyOf, firstVisibleColumn, flattenColumns, modelKey, moveHighlight, panelGeometry, poolTagText,
+  buildColumns, columnPage, countSources, createEffortMemory, desiredPanelHeight, dragAxis, effortFits, effortPercent, effortPositions,
+  familyOf, firstVisibleColumn, flattenColumns, horizontalWheelDelta, modelKey, moveHighlight, panelGeometry, poolTagText,
   providerTitle, selectAndRemember, selectionFor, teamToggleAction, visibleColumns,
 } from '../src/layout.js';
 
@@ -300,6 +300,40 @@ test('one to four whole columns fit the panel, and swipes resolve to valid maker
       assert.equal(firstVisibleColumn(Math.round(width * i / visible), width, 9, visible), i);
     }
   }
+});
+
+test('free scrolling between columns keeps both adjacent boundaries reachable', () => {
+  const page = left => columnPage(left, 768, 6, 3);
+  assert.deepEqual(page(0), { first: 0, previous: -1, next: 1 });
+  assert.deepEqual(page(40), { first: 0, previous: 0, next: 1 });
+  assert.deepEqual(page(200), { first: 1, previous: 0, next: 1 });
+  assert.deepEqual(page(256), { first: 1, previous: 0, next: 2 });
+  assert.deepEqual(page(702), { first: 3, previous: 2, next: 3 });
+  assert.deepEqual(page(768), { first: 3, previous: 2, next: 4 });
+  assert.deepEqual(columnPage(247, 740, 6, 3), { first: 1, previous: 0, next: 2 });
+});
+
+test('horizontal and shifted wheels cross columns without stealing a long list’s vertical scroll', () => {
+  const wheel = (event, vertical = true) => horizontalWheelDelta({ deltaX: 0, deltaY: 0, ...event }, 768, vertical);
+  assert.equal(wheel({ deltaY: 48 }), 0);
+  assert.equal(wheel({ deltaX: 2, deltaY: -24 }), 0);
+  assert.equal(wheel({ deltaY: 48 }, false), 48);
+  assert.equal(wheel({ deltaY: -72, shiftKey: true }), -72);
+  assert.equal(wheel({ deltaX: 32, shiftKey: true }), 32);
+  assert.equal(wheel({ deltaX: -32, deltaY: 4 }), -32);
+  assert.equal(wheel({ deltaMode: 1, deltaX: 3 }), 60);
+  assert.equal(wheel({ deltaMode: 2, deltaY: -1 }, false), -768);
+  for (const key of ['altKey', 'metaKey', 'ctrlKey']) {
+    assert.equal(wheel({ [key]: true, deltaY: 100, shiftKey: true }, false), 0);
+  }
+});
+
+test('small pointer jitter is not a drag and only horizontal drags pan columns', () => {
+  assert.equal(dragAxis(0, 0), null);
+  assert.equal(dragAxis(-5, 3), null);
+  assert.equal(dragAxis(6, -1), 'x');
+  assert.equal(dragAxis(-25, 12), 'x');
+  assert.equal(dragAxis(7, -12), 'y');
 });
 
 test('panel height follows content between compact and readable bounds', () => {

@@ -15,6 +15,80 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
   const spinner = () => h('span', { className: 'pmc-spinner', 'aria-hidden': true });
   const focus = ref => ref.current?.focus({ preventScroll: true });
 
+  // Both the model columns and the narrow maker strip are native scrollports.
+  // Only handle mouse drags here; touch keeps browser panning and inertia.
+  function useHorizontalScroll(ref, enabled) {
+    React.useLayoutEffect(() => {
+      const node = ref.current;
+      if (!enabled || !node) return;
+      let start = null;
+      let dragged = false;
+      const wheel = event => {
+        if (event.defaultPrevented || !event.cancelable || node.scrollWidth <= node.clientWidth) return;
+        const body = event.target.closest('.pmc-column-body');
+        const dx = horizontalWheelDelta(event, node.clientWidth, body && body.scrollHeight > body.clientHeight);
+        if (!dx) return;
+        event.preventDefault();
+        node.scrollLeft += dx;
+      };
+      const down = event => {
+        dragged = false;
+        start = null;
+        if (event.pointerType !== 'mouse' || event.button !== 0 || node.scrollWidth <= node.clientWidth) return;
+        // Leave native scrollbars to the browser.
+        if (event.clientY >= node.getBoundingClientRect().top + node.clientHeight) return;
+        const body = event.target.closest('.pmc-column-body');
+        if (body && event.clientX >= body.getBoundingClientRect().left + body.clientWidth) return;
+        start = { id: event.pointerId, x: event.clientX, y: event.clientY, left: node.scrollLeft };
+      };
+      const end = event => {
+        if (start?.id !== event.pointerId) return;
+        start = null;
+        delete node.dataset.dragging;
+      };
+      const move = event => {
+        if (start?.id !== event.pointerId) return;
+        if (!(event.buttons & 1)) return end(event);
+        const dx = event.clientX - start.x;
+        if (!dragged) {
+          const axis = dragAxis(dx, event.clientY - start.y);
+          if (!axis) return;
+          dragged = true;
+          if (axis === 'y') return end(event);
+          node.setPointerCapture(event.pointerId);
+          node.dataset.dragging = 'true';
+        }
+        node.scrollLeft = start.left - dx;
+      };
+      const click = event => {
+        if (!dragged || event.detail === 0) return;
+        dragged = false;
+        event.preventDefault();
+        event.stopPropagation();
+      };
+      // React's delegated wheel listener is passive. Cancel only the gestures
+      // consumed by this scrollport, never wheel events on the rest of DSH.
+      node.addEventListener('wheel', wheel, { passive: false });
+      node.addEventListener('pointerdown', down);
+      node.addEventListener('pointermove', move);
+      node.addEventListener('pointerup', end);
+      node.addEventListener('pointercancel', end);
+      node.addEventListener('lostpointercapture', end);
+      node.addEventListener('click', click, true);
+      return () => {
+        node.removeEventListener('wheel', wheel);
+        node.removeEventListener('pointerdown', down);
+        node.removeEventListener('pointermove', move);
+        node.removeEventListener('pointerup', end);
+        node.removeEventListener('pointercancel', end);
+        node.removeEventListener('lostpointercapture', end);
+        node.removeEventListener('click', click, true);
+        if (start && node.hasPointerCapture(start.id)) node.releasePointerCapture(start.id);
+        delete node.dataset.dragging;
+      };
+    }, [ref, enabled]);
+  }
+
   // Keep the native range for dragging, keyboard input and accessibility. A
   // thumb one cell wide puts the native stops at the centers of the labels.
   function EffortControl({ positions, index, disabled, id, t, setDraft, commit, schedule }) {
@@ -96,7 +170,7 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
     const [error, setError] = React.useState(null);
     const [localBusy, setLocalBusy] = React.useState(false);
     const [position, setPosition] = React.useState(null);
-    const [firstColumn, setFirstColumn] = React.useState(0);
+    const [page, setPage] = React.useState({ first: 0, previous: -1, next: 1 });
     const [draftIndex, setDraftIndex] = React.useState(null);
     const [suppressRing, setSuppressRing] = React.useState(false);
     const triggerRef = React.useRef(null);
@@ -125,7 +199,9 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
     const visible = visibleColumns(position?.width ?? 0, columns.length);
     const overflow = columns.length > visible;
     const makerStrip = overflow && visible === 1;
-    const first = Math.max(0, Math.min(firstColumn, columns.length - visible));
+    const first = Math.max(0, Math.min(page.first, columns.length - visible));
+    useHorizontalScroll(columnsRef, open && overflow);
+    useHorizontalScroll(makersRef, open && makerStrip);
     const currentGroup = groups.find(group => group.id === state.current?.provider);
     const currentModel = currentGroup?.models.find(model => model.id === state.current?.model);
     const currentKey = currentModel ? modelKey(currentGroup.id, currentModel.id) : null;
@@ -271,7 +347,7 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
       if (disabled) return;
       epoch.current += 1;
       setActiveKey(currentKey);
-      setFirstColumn(0);
+      setPage({ first: 0, previous: -1, next: 1 });
       setPosition(null);
       setSuppressRing(false);
       restoreTriggerFocus.current = false;
@@ -337,13 +413,16 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
     };
     // Maker shortcuts only scroll the existing columns. They never submit a
     // model or reset a provider's vertical scroll position.
+    const syncColumns = node => {
+      const next = columnPage(node.scrollLeft, node.clientWidth, columns.length, visible);
+      setPage(prev => prev.first === next.first && prev.previous === next.previous && prev.next === next.next ? prev : next);
+    };
     const scrollToColumn = index => {
       const node = columnsRef.current;
       if (!node || index < 0 || index > columns.length - visible) return;
       node.scrollTo({ left: node.clientWidth * index / visible, behavior: 'instant' });
-      setFirstColumn(index);
+      syncColumns(node);
     };
-    const syncColumns = node => setFirstColumn(firstVisibleColumn(node.scrollLeft, node.clientWidth, columns.length, visible));
     React.useLayoutEffect(() => {
       if (open && makerStrip) makersRef.current?.children[first]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }, [open, first, makerStrip]);
@@ -403,16 +482,34 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
         document.removeEventListener('keydown', escape);
       };
     }, [open, close, confirming, cancelDisable]);
+    // Do not auto-scroll on pointer focus: a drag can start on a partially
+    // visible button. Only reveal a row on opening, resize or keyboard moves.
+    const revealOption = key => {
+      const node = columnsRef.current;
+      const option = optionRefs.current.get(key);
+      if (!node || !option) return;
+      option.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      scrollToColumn(firstVisibleColumn(node.scrollLeft, node.clientWidth, columns.length, visible));
+    };
+    const focusOption = key => {
+      optionRefs.current.get(key)?.focus({ preventScroll: true });
+      revealOption(key);
+    };
     React.useLayoutEffect(() => {
-      if (!open || !position || !highlighted) return;
-      optionRefs.current.get(highlighted)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-      if (columnsRef.current) syncColumns(columnsRef.current);
-    }, [open, position?.width, highlighted, columns.length]);
+      if (open && position) revealOption(highlighted);
+    }, [open, position?.width, currentKey, columns.length]);
 
     const onPanelKeyDown = event => {
       if (event.nativeEvent.isComposing) return;
       const inOption = event.target?.dataset?.pmcOption !== undefined;
       const inTrigger = event.target === triggerRef.current;
+      // Scrolling can leave DOM focus on a model in a previous column. The
+      // first activation brings focus back into view without selecting it.
+      if (inOption && event.target.dataset.pmcOption !== tabKey && (event.key === 'Enter' || event.key === ' ')) {
+        event.preventDefault();
+        focusOption(tabKey);
+        return;
+      }
       if (makersRef.current?.contains(event.target) && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
         event.preventDefault();
         const target = event.key === 'Home' ? 0 : event.key === 'End' ? columns.length - 1
@@ -424,14 +521,14 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
       if ((event.key === 'ArrowDown' || event.key === 'ArrowUp' || inOption && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) && (inOption || inTrigger)) {
         event.preventDefault();
         if (disabled) return;
-        const next = moveHighlight(choices, inTrigger ? tabKey : highlighted, event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0, event.key === 'ArrowUp' ? -1 : 1);
-        setActiveKey(next);
-        if (next) optionRefs.current.get(next)?.focus({ preventScroll: true });
+        const next = moveHighlight(choices, tabKey, event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0, event.key === 'ArrowUp' ? -1 : 1);
+        if (next) focusOption(next);
       } else if ((event.key === 'Home' || event.key === 'End') && inOption) {
         event.preventDefault();
-        const local = choices.filter(choice => choice.columnIndex === choices.find(item => item.key === highlighted)?.columnIndex);
+        const columnIndex = choices.find(item => item.key === tabKey)?.columnIndex;
+        const local = choices.filter(choice => choice.columnIndex === columnIndex);
         const next = (event.key === 'Home' ? local[0] : local.at(-1))?.key;
-        if (next) { setActiveKey(next); optionRefs.current.get(next)?.focus({ preventScroll: true }); }
+        if (next) focusOption(next);
       } else if (event.key === 'Tab') {
         const stops = [...panelRef.current.querySelectorAll('button,input,[tabindex="0"]')].filter(node => !node.disabled && node.tabIndex >= 0);
         const index = stops.indexOf(document.activeElement);
@@ -460,8 +557,7 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
     const displaySource = currentProvider?.isPool ? `${providerName(currentProvider)} · ${poolTagText(t('provider.pool'), account)}` : source;
     const info = busy ? t('status.selecting') : loading ? t('status.loading')
       : displaySource || t('status.results', { models: choices.length, sources: countSources(choices) });
-    const pageButton = (offset, text, path) => {
-      const target = first + offset;
+    const pageButton = (target, text, path) => {
       return h('button', {
         type: 'button', className: 'pmc-icon-button', title: text, 'aria-label': text, 'aria-controls': `${id}-columns`,
         'aria-disabled': target < 0 || target > columns.length - visible,
@@ -480,9 +576,9 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
           h('span', { className: 'pmc-meta', role: 'status', title: info }, info),
         ),
         overflow && !makerStrip ? h('div', { className: 'pmc-navigation' },
-          pageButton(-1, t('action.previous'), 'M12 5l-5 5 5 5'),
+          pageButton(page.previous, t('action.previous'), 'M12 5l-5 5 5 5'),
           h('span', { className: 'pmc-page', 'aria-live': 'polite' }, `${first + 1}–${first + visible} / ${columns.length}`),
-          pageButton(1, t('action.next'), 'M8 5l5 5-5 5'),
+          pageButton(page.next, t('action.next'), 'M8 5l5 5-5 5'),
         ) : null,
         h('button', { type: 'button', className: 'pmc-icon-button', title: t('action.reload'), 'aria-label': t('action.reload'), disabled: busy || loading, onClick: reload }, glyph(['M16.5 8A6.75 6.75 0 1 0 16.3 13', 'M16.5 3v5h-5'])),
         h('button', { type: 'button', className: 'pmc-icon-button', title: t('action.close'), 'aria-label': t('action.close'), onClick: () => close(true) }, closeIcon()),
@@ -496,7 +592,7 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
       ) : null,
       choices.length ? h('div', {
         className: 'pmc-columns', ref: columnsRef, id: `${id}-columns`, role: 'radiogroup', 'aria-label': t('panel.columns'), tabIndex: -1,
-        onScroll: event => syncColumns(event.currentTarget), style: { '--pmc-visible': visible },
+        'data-overflow': overflow, onScroll: event => syncColumns(event.currentTarget), style: { '--pmc-visible': visible },
       },
         ...columns.map((column, columnIndex) => {
           const familyLabel = t(`family.${column.id}`);

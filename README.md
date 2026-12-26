@@ -5,6 +5,7 @@ DeepSeek Harness 的本地 UI 插件。点击输入框原来的模型入口直�
 ## 行为
 
 - 顶部显示当前模型和来源，已选模型用浅底和对勾标记。宽屏并排展示最多四个完整的厂商栏，左右箭头可移动一栏；单栏时可点选厂商名或横向滑动。切换厂商只移动列表，不会提交模型选择。
+- 列表超出面板宽度时，可按住鼠标左键横拖、用触控板左右滑动、拖动底部滚动条或按 **Shift + 滚轮** 横滚。普通滚轮在厂商标题或短列表上横滚，在长列表内上下滚动。窄屏顶部的厂商条也可横滚。
 - 输入栏变窄时，模型按钮保留当前模型名和已有的模型标签、账号池标签，文字过长时用省略号；打开面板可看完整模型名，以及模型支持的推理等级。
 - 每栏独立纵向滚动，提供商标题吸顶。单个提供商与栏名相同时不再重复。账号池标签显示在分组标题和输入栏里，不在每个模型旁重复。
 - 与 `dsh-plugin-subscriptions` 的独立账户路由联调：该插件用保留的 `~account:<账户>:<模型>` 模型 ID 注册每个账户的独立入口，并在显示名前加 `<账户别名> · `。本插件把这些入口按账户拆成独立的提供商分组，账户别名成为分组标题，模型行去掉重复前缀；选择仍提交原来的账户路由模型 ID，不改变该插件的路由、凭据或模型发现。
@@ -30,6 +31,8 @@ JavaScript syntax, package resources, classification, provider isolation, select
 ## English
 
 A local selector replacement for DeepSeek Harness. The header shows the current model and source. Browse up to four full maker columns at once or choose a maker from the strip on narrow screens. The footer shows a labeled effort slider when space permits, a compact scale for long lists, or just the value for a single level.
+
+Scroll across overflowing columns with a horizontal swipe, a mouse drag, the scrollbar or **Shift + wheel**. The regular wheel scrolls long columns vertically and moves sideways over short columns or maker headings. The narrow maker strip also scrolls horizontally.
 
 When switching back through this picker, the last saved effort for the exact provider and model is restored if still supported. Preferences stay in this browser's local storage for this site, or in memory if storage is blocked. Opening a session does not change its selection. The native `/model` command keeps its own switching behavior.
 
