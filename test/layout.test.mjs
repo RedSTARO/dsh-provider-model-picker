@@ -2,10 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, stat } from 'node:fs/promises';
 import vm from 'node:vm';
+import { teamControls } from '../src/team.js';
+import { pickerAccess, pickerSessionMode, sessionModeReader } from '../src/session.js';
 import {
   buildColumns, columnPage, countSources, createEffortMemory, desiredPanelHeight, dragAxis, effortFits, effortPercent, effortPositions,
-  familyOf, firstVisibleColumn, flattenColumns, horizontalWheelDelta, modelKey, moveHighlight, panelGeometry, poolTagText,
-  providerTitle, selectAndRemember, selectionFor, teamToggleAction, visibleColumns,
+  familyOf, firstVisibleColumn, flattenColumns, horizontalWheelDelta, modelKey, moveHighlight, panelGeometry, badgeText,
+  selectAndRemember, selectionFor, teamToggleAction, visibleColumns,
 } from '../src/layout.js';
 
 const model = (id, name = id, reasoning) => ({ id, name, ...(reasoning ? { reasoning } : {}) });
@@ -50,44 +52,56 @@ test('default catalog order is stable and official account precedes key', () => 
   assert.deepEqual(buildColumns(data).find(column => column.id === 'openai').providers[0].models.map(item => item.id), ['gpt-6.1', 'gpt-6-mini']);
 });
 
+test('prefer DSH pickerGroups for provider order and localized headings when available', () => {
+  const groups = [group('deepseek-account', 'Original', [model('a', 'DeepSeek')]), group('custom', 'Gateway', [model('b', 'DeepSeek')])];
+  const legacy = buildColumns(groups, { accountName: 'Legacy' });
+  assert.deepEqual(legacy[0].providers.map(p => p.name), ['Legacy', 'Gateway']);
+  const latest = buildColumns(groups, { pickerGroups(input) {
+    assert.equal(input, groups);
+    return [input[1], { ...input[0], name: 'Localized' }];
+  } });
+  assert.deepEqual(latest[0].providers.map(p => p.name), ['Gateway', 'Localized']);
+  assert.equal(groups[0].name, 'Original');
+});
+
 test('same-named providers get stable visible ordinals', () => {
   const data = [group('a', 'API', [model('gpt-a')]), group('b', 'API', [model('gpt-b')])];
   assert.deepEqual(buildColumns(data)[0].providers.map(provider => provider.ordinal), [1, 2]);
 });
 
-const accountId = (account, id) => `~account:${encodeURIComponent(account)}:${encodeURIComponent(id)}`;
-const accountEntry = (account, id, label, name = id) => ({ id: accountId(account, id), name: `${label} · ${name}` });
-
-test('subscription account routes split into their own provider headings', () => {
-  const account = '["71b477ca-d28a-40a1-af6a-425769f8b8b0","user","user-0WhzeLwZoU1ihn3UGpqBPL2R"]';
+test('public source labels become headings while opaque IDs stay intact', () => {
+  const first = 'arbitrary:claude/%E0%A4%A';
+  const second = 'different key · with separators';
   const group = {
-    id: 'openai-codex', name: 'ChatGPT (Codex)', models: [
+    id: 'gateway', name: 'Gateway', models: [
       model('gpt-6.1-sol', 'GPT-6.1-Sol'),
-      accountEntry(account, 'gpt-6.1-sol', 'Zya0', 'GPT-6.1-Sol'),
+      model(first, 'Studio · GPT-6.1-Sol'),
       model('gpt-6-astra', 'GPT-6-Astra'),
-      accountEntry(account, 'gpt-6-astra', 'Zya0', 'GPT-6-Astra'),
+      model(second, 'Studio · GPT-6-Astra'),
     ],
   };
-  const [column] = buildColumns([group]);
+  const columns = buildColumns([group]);
+  assert.equal(columns.length, 1);
+  const [column] = columns;
   assert.equal(column.id, 'openai');
-  assert.deepEqual(column.providers.map(provider => provider.name), ['ChatGPT (Codex)', 'Zya0']);
+  assert.deepEqual(column.providers.map(provider => provider.name), ['Gateway', 'Studio']);
   // Both headings route through the same provider; only the model ids differ.
-  assert.deepEqual(column.providers.map(provider => provider.id), ['openai-codex', 'openai-codex']);
+  assert.deepEqual(column.providers.map(provider => provider.id), ['gateway', 'gateway']);
   assert.deepEqual(column.providers[0].models.map(item => item.name), ['GPT-6.1-Sol', 'GPT-6-Astra']);
   assert.deepEqual(column.providers[1].models.map(item => item.name), ['GPT-6.1-Sol', 'GPT-6-Astra']);
-  assert.deepEqual(column.providers[1].models.map(item => item.id), [accountId(account, 'gpt-6.1-sol'), accountId(account, 'gpt-6-astra')]);
+  assert.deepEqual(column.providers[1].models.map(item => item.id), [first, second]);
   assert.notEqual(column.providers[0].key, column.providers[1].key);
   assert.equal(column.providers[1].ordinal, null);
-  const choice = flattenColumns([column]).find(entry => entry.model.id.startsWith('~account:'));
-  assert.deepEqual(selectionFor(choice.provider.id, choice.model, null), { provider: 'openai-codex', model: accountId(account, 'gpt-6.1-sol') });
+  const choice = flattenColumns([column]).find(entry => entry.model.id === first);
+  assert.deepEqual(selectionFor(choice.provider.id, choice.model, null), { provider: 'gateway', model: first });
+  assert.equal(group.models[1].name, 'Studio · GPT-6.1-Sol', 'the shared directory stays intact');
 });
 
 test('account-only sources keep duplicate models and their reasoning capabilities independent', () => {
-  const provider = 'openai-codex';
-  const id = 'gpt-6.1-sol';
+  const provider = 'router';
   const name = 'GPT-6.1-Sol';
-  const personal = accountEntry('personal', id, 'Personal', name);
-  const work = accountEntry('work', id, 'Work', name);
+  const personal = model('opaque-first', `Personal · ${name}`);
+  const work = model('opaque-second', `Work · ${name}`);
   const personalReasoning = { defaultEffort: 'low', efforts: [{ id: 'low', name: 'Low' }] };
   const workReasoning = { defaultEffort: 'high', efforts: [{ id: 'high', name: 'High' }, { id: 'max', name: 'Max' }] };
   const rows = flattenColumns(buildColumns([group(provider, 'ChatGPT (Codex)', [
@@ -108,57 +122,61 @@ test('account-only sources keep duplicate models and their reasoning capabilitie
 });
 
 test('an account alias never decides the maker column', () => {
-  const entry = { id: accountId('acct', 'gpt-6.1-sol'), name: 'Claude Zya0 · GPT-6.1-Sol' };
-  const columns = buildColumns([group('openai-codex', 'ChatGPT (Codex)', [entry])]);
+  const entry = { id: 'gemini/something', name: 'Claude Lab · GPT-6.1-Sol' };
+  const columns = buildColumns([group('gateway', 'Gateway', [entry])]);
   assert.equal(columns.length, 1);
   assert.equal(columns[0].id, 'openai');
-  assert.equal(columns[0].providers[0].name, 'Claude Zya0');
+  assert.equal(columns[0].providers[0].name, 'Claude Lab');
   assert.deepEqual(columns[0].providers[0].models.map(item => item.name), ['GPT-6.1-Sol']);
 });
 
-test('account labels fall back to the account id without a name prefix', () => {
-  const entry = { id: accountId('acct', 'gpt-6.1-sol'), name: 'GPT-6.1-Sol' };
-  const [column] = buildColumns([group('openai-codex', 'ChatGPT (Codex)', [entry])]);
-  assert.deepEqual(column.providers.map(provider => provider.name), ['acct']);
-  assert.deepEqual(column.providers[0].models.map(item => item.name), ['GPT-6.1-Sol']);
+test('without display hints, no source, pool or family is inferred from either ID', () => {
+  const entry = Object.freeze({ id: 'Pool:claude/gpt', name: 'V2',
+    get extra() { throw new Error('not a public model field'); } });
+  const [column] = buildColumns([group('google', 'Gateway', [entry])]);
+  assert.equal(column.id, 'other');
+  assert.deepEqual(column.providers.map(provider => provider.name), ['Gateway']);
+  assert.equal(column.providers[0].isPool, false);
+  assert.deepEqual(column.providers[0].models.map(item => item.name), ['V2']);
+  assert.equal(column.providers[0].models[0].id, entry.id);
 });
 
-test('malformed account routes stay in the provider list', () => {
+test('incomplete and ordinary model suffixes are not mistaken for source aliases', () => {
   const values = [
-    { id: '~account:no-separator', name: 'Weird' },
-    { id: '~account:%E0%A4%A:model', name: 'Broken encoding' },
-    { id: '~account::model', name: 'Empty account' },
+    model('one', ' · GPT'), model('two', 'GPT · '), model('three', 'GPT 6 · Preview'),
   ];
-  const [column] = buildColumns([group('openai-codex', 'ChatGPT (Codex)', values)]);
+  const [column] = buildColumns([group('plain', 'Gateway', values)]);
   assert.equal(column.providers.length, 1);
   assert.deepEqual(column.providers[0].models.map(item => item.id), values.map(item => item.id));
-  assert.deepEqual(column.providers[0].models.map(item => item.name), ['Weird', 'Broken encoding', 'Empty account']);
+  assert.deepEqual(column.providers[0].models.map(item => item.name), values.map(item => item.name));
 });
 
 test('duplicate account labels number only inside their column', () => {
-  const one = accountEntry('acct-1', 'gpt-6.1-sol', 'Zya0');
-  const two = accountEntry('acct-2', 'gpt-6.1-sol', 'Zya0');
-  const [column] = buildColumns([group('openai-codex', 'ChatGPT (Codex)', [one, two])]);
-  assert.deepEqual(column.providers.map(provider => provider.name), ['Zya0', 'Zya0']);
+  const one = model('A', 'Lab · GPT 6');
+  const two = model('B', 'Lab · GPT 6');
+  const [column] = buildColumns([group('plain', 'Gateway', [one, two])]);
+  assert.deepEqual(column.providers.map(provider => provider.name), ['Lab', 'Lab']);
   assert.deepEqual(column.providers.map(provider => provider.ordinal), [1, 2]);
+  assert.equal(countSources(flattenColumns([column])), 2);
+  assert.deepEqual(flattenColumns([column]).map(row => row.model.id), ['A', 'B']);
 });
 
 test('one account routing several maker columns is not numbered in either', () => {
   const group = {
     id: 'copilot', name: 'GitHub Copilot', models: [
-      accountEntry('acct', 'gpt-6', 'Zya0', 'GPT 6'),
-      accountEntry('acct', 'gemini-pro', 'Zya0', 'Gemini Pro'),
+      model('A', 'Sample · GPT 6'),
+      model('B', 'Sample · Gemini Pro'),
     ],
   };
   const columns = buildColumns([group]);
   assert.deepEqual(columns.map(column => column.id), ['openai', 'google']);
-  for (const column of columns) assert.deepEqual(column.providers.map(provider => [provider.name, provider.ordinal]), [['Zya0', null]]);
+  for (const column of columns) assert.deepEqual(column.providers.map(provider => [provider.name, provider.ordinal]), [['Sample', null]]);
   assert.equal(countSources(flattenColumns(columns)), 1);
 });
 
 test('routing pair keys cannot collide on separators', () => {
   assert.notEqual(modelKey('a/b', 'c'), modelKey('a', 'b/c'));
-  assert.notEqual(modelKey('~account:one', 'gpt'), modelKey('~account:two', 'gpt'));
+  assert.notEqual(modelKey('a\0b', 'c'), modelKey('a', 'b\0c'));
 });
 
 test('same model keeps effort; another route uses its own default', () => {
@@ -181,7 +199,7 @@ test('a confirmed slider choice survives switching and reopening, isolated by fu
   const storage = preferenceStorage();
   const memory = createEffortMemory(() => storage);
   const provider = 'codex';
-  const spec = model(accountId('one', 'gpt'), 'GPT', { defaultEffort: 'medium', efforts: [{ id: 'medium' }, { id: 'high' }] });
+  const spec = model('route/a%3Agpt', 'GPT', { defaultEffort: 'medium', efforts: [{ id: 'medium' }, { id: 'high' }] });
   const current = selectionFor(provider, spec, null);
   const high = { ...current, reasoningEffort: 'high' };
   const other = { provider, model: 'plain' };
@@ -193,7 +211,7 @@ test('a confirmed slider choice survives switching and reopening, isolated by fu
   assert.deepEqual(selectionFor(provider, spec, other, saved), high);
   assert.deepEqual(selectionFor(provider, spec, current, saved), current, 'opening a different session preserves its selection');
   assert.equal(reopened.get(modelKey('another', spec.id)), undefined);
-  for (const id of ['gpt', accountId('two', 'gpt'), '~pool:gpt']) assert.equal(reopened.get(modelKey(provider, id)), undefined);
+  for (const id of ['gpt', 'route/a:gpt', 'route/b%3Agpt']) assert.equal(reopened.get(modelKey(provider, id)), undefined);
   assert.deepEqual(selectionFor(provider, { ...spec, reasoning: { defaultEffort: 'medium', efforts: [{ id: 'medium' }] } }, other, saved), current);
   assert.deepEqual(selectionFor(provider, model('plain'), high, saved), other);
 });
@@ -223,6 +241,19 @@ test('switching away remembers an existing choice, not stale sessions, failed ch
   await selectAndRemember({ select: async () => ({ ok: true }) }, reopened, other, high, spec);
   assert.equal(reopened.get(key), null, 'leaving an old session cannot reseed a reset preference');
   assert.deepEqual(selectionFor('a', spec, other, reopened.get(key)), plain);
+});
+
+test('a late selection after disposal cannot update the stored preference', async () => {
+  const storage = preferenceStorage();
+  const memory = createEffortMemory(() => storage);
+  const spec = model('B', 'Personal · GPT', { efforts: [{ id: 'high' }] });
+  const current = { provider: 'A', model: 'B' };
+  let active = true;
+  const result = selectAndRemember({ select: async () => ({ ok: true }) }, memory,
+    { ...current, reasoningEffort: 'high' }, current, spec, () => active);
+  active = false;
+  assert.equal((await result).ok, true);
+  assert.equal(memory.get(modelKey('A', 'B')), undefined);
 });
 
 test('unavailable storage does not prevent effort changes or a reset', () => {
@@ -394,7 +425,158 @@ test('the Team switch waits for history and requires confirmation only after a r
   assert.equal(teamToggleAction(true, { model: 'gpt' }), 'confirm');
 });
 
-test('selector respects native slot ownership and binds the optional teamwork Remote to each Session', async () => {
+function teamFixture({ legacy = false, sessionResult = { ok: true }, saved = true } = {}) {
+  const calls = [];
+  const teams = { async setEnabled(...args) { calls.push(['session', ...args]); return sessionResult; } };
+  const state = { status: 'ready', writable: true, value: { defaultEnabled: false } };
+  const form = {
+    getSnapshot: () => state,
+    async set(...args) { calls.push(['default', ...args]); return saved; },
+  };
+  const services = {
+    // New Cordis also accepts the old name. The old name alone must not
+    // enable default writes, even with a settings service present.
+    'remote.agentTeams': teams,
+    'remote:agentTeams': legacy ? undefined : teams,
+    configForms: { get(id) { assert.equal(id, 'agent-team'); return form; } },
+  };
+  let active = true;
+  const control = teamControls({ get: key => services[key] }, 'root', () => active);
+  return { calls, control, services, state, form, dispose() { active = false; } };
+}
+
+test('legacy Team toggles never update defaults; newer menus save the session before the default', async () => {
+  const legacy = teamFixture({ legacy: true });
+  assert.equal(legacy.control.savesTeamDefault, false);
+  assert.equal((await legacy.control.setTeamEnabled(true, true)).ok, true);
+  assert.deepEqual(legacy.calls, [['session', 'root', true]]);
+  const current = teamFixture();
+  assert.equal(current.control.savesTeamDefault, true);
+  assert.deepEqual(current.calls, []);
+  for (const enabled of [true, false]) {
+    assert.deepEqual(await current.control.setTeamEnabled(enabled, true), { ok: true, defaultSaved: true });
+    assert.deepEqual(current.calls.splice(0), [['session', 'root', enabled], ['default', 'defaultEnabled', enabled]]);
+  }
+});
+
+test('session refusal does not write a default; rejected or failed default does not roll back the session', async () => {
+  const refusal = { ok: false, error: { message: 'denied' } };
+  const denied = teamFixture({ sessionResult: refusal });
+  assert.equal(await denied.control.setTeamEnabled(true, true), refusal);
+  assert.deepEqual(denied.calls, [['session', 'root', true]]);
+  const failed = teamFixture({ saved: false });
+  assert.deepEqual(await failed.control.setTeamEnabled(false, true), { ok: true, defaultSaved: false });
+  assert.deepEqual(failed.calls, [['session', 'root', false], ['default', 'defaultEnabled', false]]);
+  failed.form.set = async () => { throw Error('offline'); };
+  assert.deepEqual(await failed.control.setTeamEnabled(true, true), { ok: true, defaultSaved: false });
+  assert.deepEqual(failed.calls.at(-1), ['session', 'root', true]);
+});
+
+test('default writes require separate permission and a live writable boolean setting', async () => {
+  for (const change of ['no-access', 'missing', 'read-only', 'unavailable', 'nonvolatile', 'disposed']) {
+    const fixture = teamFixture();
+    if (change === 'missing') delete fixture.services.configForms;
+    if (change === 'read-only') fixture.state.writable = false;
+    if (change === 'unavailable') fixture.state.status = 'unavailable';
+    if (change === 'nonvolatile') delete fixture.state.value.defaultEnabled;
+    const completion = fixture.control.setTeamEnabled(true, change !== 'no-access');
+    if (change === 'disposed') fixture.dispose();
+    assert.deepEqual(await completion, { ok: true, defaultSaved: false }, change);
+    assert.deepEqual(fixture.calls, [['session', 'root', true]], change);
+  }
+});
+
+test('settings loading is awaited without writing through a retired form', async () => {
+  for (const replace of [false, true]) {
+    const fixture = teamFixture();
+    fixture.state.status = 'loading';
+    fixture.services.configForms.describe = () => ({ async ensure() {
+      fixture.state.status = 'ready';
+      if (replace) fixture.services.configForms.get = () => ({ ...fixture.form });
+    } });
+    assert.deepEqual(await fixture.control.setTeamEnabled(true, true), { ok: true, defaultSaved: !replace });
+    assert.equal(fixture.calls.length, replace ? 1 : 2);
+  }
+});
+
+test('only an addressed continuable child gets a selector; missing or contradictory facts fail closed', () => {
+  const row = { id: 'child', origin: 'subagent', parentId: 'parent' };
+  const address = { mode: 'continuable', childSessionId: 'child', parentSessionId: 'parent' };
+  const session = { sessionId: 'child', removed: false, subagent: { address } };
+  assert.equal(pickerSessionMode('child', session, row), 'child');
+  for (const update of [{ mode: 'unknown' }, { mode: 'one-shot' }, { mode: 'external' },
+    { mode: undefined }, { childSessionId: 'other' }, { parentSessionId: 'child' }, { parentSessionId: 'other' }]) {
+    assert.equal(pickerSessionMode('child', { ...session, subagent: { address: { ...address, ...update } } }, row), null);
+  }
+  for (const update of [{ removed: true }, { subagent: null }, { subagent: {} }, { subagent: undefined }, { sessionId: 'other' }]) {
+    assert.equal(pickerSessionMode('child', { ...session, ...update }, row), null);
+  }
+  assert.equal(pickerSessionMode('child', session, undefined), null);
+  assert.equal(pickerSessionMode('child', session, { id: 'child' }), null);
+  assert.equal(pickerSessionMode('root', { sessionId: 'root', removed: false, subagent: null }, { id: 'root' }), 'root');
+});
+
+test('catalog access and the exact target permission are both required; neither route inherits the other', () => {
+  assert.equal(pickerAccess('child', true, false, true), true);
+  assert.equal(pickerAccess('root', true, true, false), true);
+  for (const missing of [false, undefined, null, 'yes']) {
+    assert.equal(pickerAccess('child', true, true, missing), false);
+    assert.equal(pickerAccess('child', missing, true, true), false);
+    assert.equal(pickerAccess('root', true, missing, true), false);
+    assert.equal(pickerAccess('root', missing, true, true), false);
+  }
+  assert.equal(pickerAccess(null, true, true, true), false);
+});
+
+function sessionsFixture() {
+  const bindings = new Map();
+  const rows = {};
+  const addresses = new Map();
+  const add = (sessionId, mode) => {
+    const address = mode ? { parentSessionId: 'parent', childSessionId: sessionId, mode } : undefined;
+    addresses.set(sessionId, address);
+    rows[sessionId] = { id: sessionId, ...(mode ? { origin: 'subagent', parentId: 'parent' } : {}) };
+    const snapshot = { sessionId, removed: false, subagent: address ? { address } : null };
+    bindings.set(sessionId, { sessionId, session: { getSnapshot: () => snapshot } });
+  };
+  const sessions = {
+    binding: id => bindings.get(id), subagentAddress: id => addresses.get(id), list: { getSnapshot: () => ({ byId: rows }) },
+  };
+  return { add, addresses, rows, sessions };
+}
+
+test('the directory routing decision must still match the rendered session, even on a delayed commit', () => {
+  const { add, addresses, rows, sessions } = sessionsFixture();
+  add('root');
+  add('target', 'continuable');
+  const root = sessionModeReader(sessions, 'root', () => true);
+  const child = sessionModeReader(sessions, 'target', () => true);
+  const first = addresses.get('target');
+  assert.equal(root(), 'root');
+  assert.equal(child(), 'child');
+  addresses.set('root', first);
+  assert.equal(root(), null, 'an addressed child must never submit a root selection');
+  for (const invalid of [undefined, { ...first, mode: 'unknown' }, { ...first, mode: 'one-shot' },
+    { ...first, parentSessionId: 'different' }, { ...first, childSessionId: 'different' }]) {
+    addresses.set('target', invalid);
+    assert.equal(child(), null, 'a lost address must never fall back to a root submission');
+  }
+  addresses.set('target', first);
+  assert.equal(child(), 'child');
+  rows.target.origin = undefined;
+  assert.equal(child(), null);
+  add('target', 'continuable');
+  assert.equal(child(), null, 'a replacement binding is a new authority');
+});
+
+test('a child selection uses its own directory without writing a shared effort preference', async () => {
+  const selected = { provider: 'custom', model: 'opaque', reasoningEffort: 'high' };
+  const controller = { select: async value => ({ ok: true, value }) };
+  const result = await selectAndRemember(controller, null, selected, { ...selected, reasoningEffort: 'low' }, model('opaque'));
+  assert.equal(result.value, selected);
+});
+
+test('selector respects native slot ownership and binds the optional teamwork Remote to root Sessions only', async () => {
   let descriptor;
   const source = await readFile(new URL('../client.js', import.meta.url), 'utf8');
   vm.runInNewContext(source, { window: { __ModuleLoader__: { load: value => { descriptor = value; } } } });
@@ -404,25 +586,38 @@ test('selector respects native slot ownership and binds the optional teamwork Re
   });
   const effects = [];
   const calls = [];
-  const services = { modelDirectories: { directoryFor: id => ({ id }) } };
+  const services = {};
   let declaration;
   let removals = 0;
   const ctx = {
     effect(start) { const dispose = start(); effects.push(dispose); return dispose; },
     locale: { register(ns, dictionaries) { assert.equal(ns, 'local-provider-model-picker'); assert.ok(dictionaries.en); return () => {}; }, bind: () => () => '' },
-    inject(dependencies, install) { assert.ok(dependencies.includes('modelDirectories')); install(ctx); },
-    get: name => services[name],
+    inject(dependencies, install) { assert.ok(dependencies.includes('modelDirectories') && dependencies.includes('sessions')); install(ctx); },
+    get(name) {
+      assert.ok(['modelDirectories', 'sessions', 'remote:agentTeams', 'remote.agentTeams', 'configForms'].includes(name), `unexpected service: ${name}`);
+      return services[name];
+    },
     slots: {
       inject(name, install) { assert.equal(name, 'conversation.input.model'); effects.push(install()); },
       register(options, component) { declaration = options; assert.equal(typeof component, 'function'); return () => { removals++; }; },
     },
   };
   plugin.apply(ctx);
+  assert.equal(declaration, undefined, 'no directory: leave the original selector alone');
+  services.modelDirectories = { directoryFor: id => ({ id }) };
+  plugin.apply(ctx);
+  assert.equal(declaration, undefined, 'no public routing service: leave the original selector alone');
+  const { add, sessions, rows } = sessionsFixture();
+  for (const sessionId of ['root', 'session-a', 'session-b']) add(sessionId);
+  add('child', 'continuable');
+  services.sessions = sessions;
+  plugin.apply(ctx);
   assert.equal(declaration.priority, -1000);
   assert.equal(declaration.children, undefined, 'native child declarations have a different owner');
   const noTeam = declaration.inject('root');
   assert.equal(noTeam.setTeamEnabled, undefined);
   assert.equal(noTeam.controller.id, 'root');
+  assert.deepEqual(Object.keys(noTeam).sort(), ['controller', 'currentMode', 'locale', 'pickerGroups']);
   services['remote.agentTeams'] = { setEnabled: async (...args) => {
     calls.push(args);
     return { ok: args[1] };
@@ -433,7 +628,30 @@ test('selector respects native slot ownership and binds the optional teamwork Re
   assert.equal((await a.setTeamEnabled(true)).ok, true);
   assert.equal((await b.setTeamEnabled(false)).ok, false);
   assert.deepEqual(calls, [['session-a', true], ['session-b', false]]);
+  const child = declaration.inject('child');
+  assert.equal(child.currentMode(), 'child');
+  assert.equal(child.controller.id, 'child');
+  assert.equal(await child.setTeamEnabled(true, true), undefined);
+  rows['session-a'].origin = 'subagent';
+  assert.equal(await a.setTeamEnabled(true, true), undefined);
+  rows['session-a'].origin = undefined;
+  assert.equal(calls.length, 2);
+  services['remote:agentTeams'] = services['remote.agentTeams'];
+  let defaults = 0;
+  services.configForms = { get() { defaults++; throw new Error('unexpected default write'); } };
+  const modern = declaration.inject('root');
+  assert.equal(await declaration.inject('child').setTeamEnabled(true, true), undefined);
+  const result = modern.setTeamEnabled(true, true);
+  rows.root.origin = 'subagent';
+  assert.equal((await result).defaultSaved, false, 'a newly discovered child cannot save a root default');
+  assert.equal(defaults, 0);
+  const teams = services['remote.agentTeams'];
+  delete services['remote.agentTeams'];
+  assert.equal(await a.setTeamEnabled(true), undefined);
+  services['remote.agentTeams'] = teams;
   for (const dispose of effects.reverse()) dispose?.();
+  assert.equal(await b.setTeamEnabled(true), undefined);
+  assert.equal(calls.length, 3, 'stale controls do not dispatch');
   assert.equal(removals, 1);
 });
 
@@ -461,7 +679,7 @@ test('compact composer retains model and account-pool badges with bounded one-li
   assert.doesNotMatch(css, /\.pmc-trigger[^{}]*\.pmc-(?:badge|pool-tag)\s*\{[^}]*\bdisplay\s*:/, 'badges must not inherit the hide-text rule');
   assert.match(css, /\.pmc-trigger > \.pmc-badge\s*\{[^}]*flex:\s*0 1 auto;[^}]*max-width:\s*min\(96px,\s*22cqi\)/);
   assert.match(css, /\.pmc-trigger > \.pmc-pool-tag\s*\{[^}]*max-width:\s*min\(154px,\s*28cqi\)/);
-  assert.match(artifact, /poolTag\(currentProvider, true\),\s*badge\(currentModel, currentBadge\),\s*h\('span', \{ className: 'pmc-trigger-text pmc-trigger-text-full'/);
+  assert.match(artifact, /poolTag\(currentProvider\),\s*badge\(currentModel, currentBadge\),\s*h\('span', \{ className: 'pmc-trigger-text pmc-trigger-text-full'/);
   assert.match(artifact, /'aria-label': \[aria, currentBadge, effortName\]/);
 });
 
@@ -469,6 +687,9 @@ test('package display resources and baseline-only bundle are complete', async ()
   const root = new URL('../', import.meta.url);
   const load = async path => readFile(new URL(path, root), 'utf8');
   const manifest = JSON.parse(await load('package.json'));
+  assert.equal(manifest.engines.dsh, '>=0.2.2-rc.1 <0.4.0-0 || 0.4.0-rc.1');
+  assert.equal(manifest.dependencies, undefined);
+  assert.ok(manifest.dsh.client.inject.every(name => name.startsWith('@deepseek-ai/dsh-')));
   for (const key of ['.', './client', './icon']) assert.ok((await stat(new URL(manifest.exports[key], root))).isFile());
   const en = JSON.parse(await load('locale/en.json'));
   const zh = JSON.parse(await load('locale/zh.json'));
@@ -479,11 +700,27 @@ test('package display resources and baseline-only bundle are complete', async ()
     assert.ok(!Object.keys(locale.ui).some(key => key.startsWith('search.')), 'the search field was removed');
     assert.ok(locale.ui['effort.label']);
     assert.ok(locale.ui['action.previous'] && locale.ui['action.next']);
-    for (const key of ['title', 'description', 'confirm', 'cancel', 'warning', 'failed', 'noResult']) {
+    for (const key of ['title', 'description', 'descriptionDefault', 'confirm', 'cancel', 'warning', 'warningDefault', 'failed', 'defaultFailed', 'noResult']) {
       assert.ok(locale.ui[`board.${key}`]);
     }
   }
   const artifact = await load('client.js');
+  for (const path of ['src/layout.js', 'src/session.js', 'src/team.js', 'src/picker.js']) {
+    assert.ok(artifact.includes((await load(path)).replace(/^export /gm, '')), `rebuild client.js after changing ${path}`);
+  }
+  assert.doesNotMatch(artifact, /decodeURIComponent|\.rpc\b|\bfetch\(|\.id\.(?:slice|split|indexOf|startsWith)\(/);
+  assert.match(artifact, /useRemoteAccess\?\.\('settings\/mutate'\) === true/);
+  assert.match(artifact, /useAccess\?\.\('subagents\/selectModelByUser'\)/);
+  assert.match(artifact, /useAccess\?\.\('session\/selectModel'\)/);
+  assert.match(artifact, /useRemoteAccess\?\.\('models\/catalog'\)/);
+  assert.match(artifact, /const hasBoard = mode === 'root'/);
+  assert.match(artifact, /const effortMemory = mode === 'root' \? props\.effortMemory : null/);
+  assert.match(artifact, /const Portal = props\.useDocumentPortal\?\.\(\)/);
+  assert.match(artifact, /Portal \? h\(Portal, null, panel\)/);
+  assert.doesNotMatch(artifact, /\bdocument\.(body|activeElement|addEventListener)|\.remote\.session\.selectModel/);
+  assert.match(artifact, /result.defaultSaved === false\) setTeamFailure\(t\('board.defaultFailed'\)\)/);
+  assert.deepEqual(JSON.parse(artifact.match(/const DICTIONARIES = (.+);\n/)[1]), { en: en.ui, zh: zh.ui });
+  assert.match(artifact, /'data-pmc-option': ''/, 'route IDs stay out of the DOM');
   assert.match(artifact, /id: "@local\/provider-model-picker"/);
   const imports = [...artifact.matchAll(/require\(['"]([^'"]+)['"]\)/g)].map(match => match[1]);
   assert.deepEqual(imports, ['react', 'react-dom']);
@@ -491,57 +728,54 @@ test('package display resources and baseline-only bundle are complete', async ()
   assert.ok(!/search\.(placeholder|clear)/.test(artifact), 'no search strings remain');
   assert.match(artifact, /className: 'pmc-effort'/, 'the effort slider sits below the model selector');
   assert.match(artifact, /className: 'pmc-range'/);
-  assert.match(artifact, /effortMemory\.get\(choice\.key\)/);
+  assert.match(artifact, /effortMemory\?\.get\(choice\.key\)/);
   assert.match(artifact, /data-selection-focus/);
   assert.doesNotMatch(await load('src/picker.css'), /#[\da-f]{3,8}\b|rgba?\(/i);
   assert.match(await load('icon.svg'), /<svg[^>]+viewBox="0 0 64 64"/);
 });
 
-test('only a confirmed account extends the pool badge, using a compact email or alias', () => {
-  assert.equal(poolTagText('账号池', null), '账号池');
-  assert.equal(poolTagText('账号池', 'alice@example.org'), '账号池 · alice');
-  assert.equal(poolTagText('账号池', '工作号'), '账号池 · 工作号');
+test('localized catalog pool badge moves to the heading once; other badges stay on their rows', () => {
+  const shared = { ...model('p1', 'GPT 6'), badge: { text: { zh: '账户池', en: 'Account pool' }, tone: 'info' } };
+  const other = { ...model('p2', 'Account Pool · GPT 7'), badge: { text: { zh: '试用', en: 'Preview' }, tone: 'success' } };
+  for (const language of ['en', 'zh-CN', 'de']) {
+    const [column] = buildColumns([group('a', 'Gateway', [shared, other])], { language });
+    assert.equal(column.providers.length, 1);
+    const [pool] = column.providers;
+    assert.equal(pool.isPool, true);
+    assert.equal(pool.name, 'Gateway');
+    assert.deepEqual(pool.models.map(m => badgeText(m, language)), ['', language === 'zh-CN' ? '试用' : 'Preview']);
+    assert.equal(pool.models[1].badge.tone, 'success');
+    assert.equal(badgeText(shared), 'Account pool', 'original badge is still in the shared directory');
+  }
 });
 
-test('a pool is marked once in the heading without changing account aliases', () => {
-  const [column] = buildColumns([group('codex', 'ChatGPT', [
-    model('~pool:gpt-6', '账号池 · GPT 6'),
-    accountEntry('one', 'gpt-6', 'Work', 'GPT 6'),
-  ])], { poolLabel: '账号池' });
-  assert.equal(providerTitle(column.providers[0], '账号池'), 'ChatGPT');
-  assert.equal(providerTitle(column.providers[1], '账号池'), 'Work');
-  assert.equal(providerTitle({ name: '账号池 · 私人', isPool: false }, '账号池'), '账号池 · 私人');
-  assert.equal(providerTitle({ name: 'Account Pool · ChatGPT', isPool: true }, 'Account Pool'), 'ChatGPT');
-});
-
-test('native pool tag follows only the shared model without adding a route or replacing an existing badge', () => {
+test('a provider pool label applies only to unprefixed models without adding a route', () => {
   const flash = { ...model('deepseek-flash'), badge: { tone: 'info', text: '1214' } };
   const columns = buildColumns([
-    group('antigravity', '账号池 · Google Antigravity', [model('gemini-4-hydrogen'), accountEntry('a', 'gemini-4-hydrogen', 'A', 'Gemini')]),
+    group('g', '账号池 · Google', [model('g1', 'Gemini 4'), model('g2', 'A · Gemini')]),
     group('deepseek-account', 'DeepSeek', [flash]),
   ]);
   const rows = flattenColumns(columns);
   assert.equal(rows.length, 3);
-  assert.deepEqual(rows.filter(row => row.provider.isPool).map(row => [row.provider.name, row.model.id]), [['Google Antigravity', 'gemini-4-hydrogen']]);
+  assert.deepEqual(rows.filter(row => row.provider.isPool).map(row => [row.provider.name, row.model.id]), [['Google', 'g1']]);
   assert.equal(rows.find(row => row.model.id === flash.id).model.badge.text, '1214');
 });
 
-test('pool routes (~pool:) group into their own pool heading', () => {
-  const columns = buildColumns([group('antigravity', 'Google Antigravity', [
-    model('gemini-4-hydrogen', 'Gemini 4 Hydrogen'),
-    { id: '~pool:gemini-4-hydrogen', name: '账号池 · Gemini 4 Hydrogen' },
-    accountEntry('a@example.com', 'gemini-4-hydrogen', 'a@example.com', 'Gemini 4 Hydrogen'),
-    accountEntry('b@example.com', 'gemini-4-hydrogen', 'b@example.com', 'Gemini 4 Hydrogen'),
-  ])], { poolLabel: '账号池' });
+test('shared, pool and individual routes remain separate even with the same provider and model name', () => {
+  const columns = buildColumns([group('g', 'Gateway', [
+    model('unrelated:1', 'Gemini 4'), model('second', '账号池 · Gemini 4'),
+    model('custom/3', 'A · Gemini 4'), model('fourth', 'B · Gemini 4'),
+  ])]);
   assert.equal(columns.length, 1);
   assert.equal(columns[0].id, 'google');
-  assert.deepEqual(columns[0].providers.map(p => p.name), [
-    'Google Antigravity',
-    '账号池 · Google Antigravity',
-    'a@example.com',
-    'b@example.com',
+  assert.deepEqual(columns[0].providers.map(p => [p.name, p.isPool, p.ordinal]), [
+    ['Gateway', false, null], ['Gateway', true, null], ['A', false, null], ['B', false, null],
   ]);
-  assert.deepEqual(columns[0].providers[1].models.map(m => [m.id, m.name]), [
-    ['~pool:gemini-4-hydrogen', 'Gemini 4 Hydrogen'],
+  const rows = flattenColumns(columns);
+  assert.equal(countSources(rows), 4);
+  assert.ok(rows.every(row => row.model.name === 'Gemini 4'));
+  assert.deepEqual(rows.map(row => selectionFor(row.provider.id, row.model, null)), [
+    { provider: 'g', model: 'unrelated:1' }, { provider: 'g', model: 'second' },
+    { provider: 'g', model: 'custom/3' }, { provider: 'g', model: 'fourth' },
   ]);
 });

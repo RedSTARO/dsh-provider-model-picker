@@ -146,8 +146,22 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
     );
   }
 
+  // Unmount the entire interactive menu on a route or permission change so
+  // pending drafts and callbacks cannot cross from one authority to another.
+  function SessionPicker(props) {
+    const row = props.useSessions?.(list => list.byId?.[props.sessionId]);
+    const mode = props.useSession?.(session => pickerSessionMode(props.sessionId, session, row));
+    const catalog = props.useRemoteAccess?.('models/catalog');
+    const ordinary = props.useAccess?.('session/selectModel');
+    const child = props.useAccess?.('subagents/selectModelByUser');
+    if (!pickerAccess(mode, catalog, ordinary, child) || props.currentMode() !== mode) return null;
+    return h(Picker, { ...props, key: mode, mode });
+  }
+
   function Picker(props) {
-    const { controller, locale, t, locked, effortMemory } = props;
+    const { controller, locale, t, locked, mode, currentMode } = props;
+    const Portal = props.useDocumentPortal?.();
+    const effortMemory = mode === 'root' ? props.effortMemory : null;
     const store = controller.store;
     const subscribe = React.useCallback(fn => store.subscribe(fn), [store]);
     const snapshot = React.useCallback(() => store.getSnapshot() ?? EMPTY_STATE, [store]);
@@ -155,12 +169,12 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
     const localeSubscribe = React.useCallback(fn => locale.subscribe(fn), [locale]);
     const localeSnapshot = React.useCallback(() => locale.getSnapshot(), [locale]);
     const language = React.useSyncExternalStore(localeSubscribe, localeSnapshot, localeSnapshot).active;
-    const unavailable = props.useSession(session => session.subagent !== null || session.removed);
-    const listedChild = props.useSessions?.(sessions => sessions.byId?.[props.sessionId]?.origin === 'subagent');
     const teamEnabled = props.useProjection?.('agentTeam', team => team?.enabled);
     const lastUsed = props.useProjection?.('modelSelection', selection => selection?.lastUsed);
     const teamAccess = props.useAccess?.('agentTeams/setEnabled');
-    const hasBoard = !unavailable && !listedChild && teamAccess !== false && !!props.setTeamEnabled && typeof teamEnabled === 'boolean';
+    const canEditSettings = props.useRemoteAccess?.('settings/mutate') === true;
+    const hasBoard = mode === 'root' && teamAccess === true && !!props.setTeamEnabled && typeof teamEnabled === 'boolean';
+    const boardDescription = t(props.savesTeamDefault ? 'board.descriptionDefault' : 'board.description');
     const teamAction = teamToggleAction(teamEnabled, lastUsed);
     const [open, setOpen] = React.useState(false);
     const [confirming, setConfirming] = React.useState(false);
@@ -190,11 +204,11 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
     const pendingFocus = React.useRef(null);
     const id = React.useId();
     const busy = localBusy || teamSaving || state.pending !== null;
-    const disabled = locked || unavailable || busy;
-    const groups = React.useMemo(() => state.groups.map(group => ({
-      ...group, name: group.id === 'deepseek-account' ? t('provider.account') : group.name,
-    })), [state.groups, language, t]);
-    const columns = React.useMemo(() => buildColumns(groups, { poolLabel: t('provider.pool') }), [groups]);
+    const disabled = locked || busy;
+    const groups = state.groups;
+    const columns = React.useMemo(() => buildColumns(groups, {
+      language, pickerGroups: props.pickerGroups, accountName: t('provider.account'),
+    }), [groups, language, props.pickerGroups, t]);
     const choices = React.useMemo(() => flattenColumns(columns), [columns]);
     const visible = visibleColumns(position?.width ?? 0, columns.length);
     const overflow = columns.length > visible;
@@ -207,27 +221,6 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
     const currentKey = currentModel ? modelKey(currentGroup.id, currentModel.id) : null;
     const currentChoice = choices.find(choice => choice.key === currentKey);
     const currentProvider = currentChoice?.provider;
-    const running = props.useSession(session => session.running);
-    const [served, setServed] = React.useState(null);
-    const poolKey = currentProvider?.isPool && !unavailable ? currentKey : null;
-    const account = poolKey && served?.key === poolKey ? served.label : null;
-    React.useEffect(() => {
-      if (!poolKey || !props.rpc) { setServed(null); return; }
-      let disposed = false, timer;
-      const [provider, model] = JSON.parse(poolKey);
-      const refresh = async () => {
-        let label = null;
-        try {
-          const result = await props.rpc.call('/api', 'subscriptions-auth.poolAccount', { sessionId: props.sessionId, provider, model });
-          if (result?.ok && typeof result.value?.label === 'string') label = result.value.label;
-        } catch { /* Older subscription plugins have no account readout. */ }
-        if (disposed) return;
-        setServed(prev => prev?.key === poolKey && prev.label === label ? prev : { key: poolKey, label });
-        if (running) timer = setTimeout(refresh, 3000);
-      };
-      refresh();
-      return () => { disposed = true; clearTimeout(timer); };
-    }, [poolKey, props.sessionId, props.rpc, running, open]);
     const active = choices.find(choice => choice.key === activeKey) ?? currentChoice ?? choices[0];
     const highlighted = active?.key;
     const tabKey = active && active.columnIndex >= first && active.columnIndex < first + visible
@@ -242,11 +235,8 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
     const effortName = positions[effortIndex]?.name;
     const loading = state.status === 'loading' || state.status === 'idle';
     const shownError = error ?? (state.error ? t('error.load', { message: state.error }) : null);
-    const providerName = provider => {
-      const name = providerTitle(provider, t('provider.pool'));
-      return provider.ordinal === null ? name : t('provider.numbered', { name, index: provider.ordinal });
-    };
-    const routeLabel = (provider, selected) => provider.isPool ? [t('provider.pool'), providerName(provider), selected && account].filter(Boolean).join(' · ') : providerName(provider);
+    const providerName = ({ name, ordinal }) => ordinal === null ? name : t('provider.numbered', { name, index: ordinal });
+    const routeLabel = provider => provider.isPool ? `${providerName(provider)} · ${t('provider.pool')}` : providerName(provider);
     // A single provider is named by its column already; repeat it only when the
     // reseller label says something the maker column does not.
     const headingHidden = (provider, column) => !provider.isPool && column.providers.length === 1
@@ -254,33 +244,29 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
     const coarse = props.useMediaQuery('(pointer: coarse)');
     const height = desiredPanelHeight(columns, hasEffort, !!shownError || state.failures.length > 0 || !!teamFailure,
       headingHidden, hasBoard, (position?.width ?? 0) < 600, coarse);
-    const resolveText = text => {
-      if (typeof text === 'string') return text;
-      return text?.[language] ?? text?.[language.split('-')[0]] ?? text?.en ?? '';
-    };
     const badge = (model, text) => text && model?.badge
       ? h('span', { className: 'pmc-badge', 'data-tone': model.badge.tone, 'aria-hidden': true }, text)
       : null;
-    const poolTag = (provider, selected) => provider?.isPool
-      ? h('span', { className: 'pmc-badge pmc-pool-tag', 'data-tone': 'info', 'aria-hidden': true, title: selected && account || undefined }, poolTagText(t('provider.pool'), selected ? account : null))
+    const poolTag = provider => provider?.isPool
+      ? h('span', { className: 'pmc-badge pmc-pool-tag', 'data-tone': 'info', 'aria-hidden': true }, t('provider.pool'))
       : null;
     latest.current = { positions, effectiveEffort, currentGroup, currentModel, disabled };
 
-    React.useEffect(() => {
+    React.useLayoutEffect(() => {
       alive.current = true;
       return () => { alive.current = false; epoch.current += 1; };
     }, []);
     React.useEffect(() => {
-      if (unavailable) return;
+      if (currentMode() !== mode) return;
       controller.load().catch(reason => {
         if (alive.current) setError(t('error.load', { message: reason instanceof Error ? reason.message : String(reason) }));
       });
-    }, [controller, unavailable, t]);
+    }, [controller, currentMode, mode, t]);
     React.useEffect(() => {
-      if (!unavailable && !locked) return;
+      if (!locked) return;
       epoch.current += 1;
       setOpen(false);
-    }, [unavailable, locked]);
+    }, [locked]);
     React.useEffect(() => {
       // A draft belongs to one opened panel and one model; a newer selection wins.
       draftRef.current = null;
@@ -312,10 +298,11 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
       // restore it if that control is still here and focus hasn't moved on.
       const target = pendingFocus.current === teamSwitch ? teamSwitch.current : pendingFocus.current;
       pendingFocus.current = null;
-      if (target && document.activeElement === document.body && panelRef.current?.contains(target)) target.focus({ preventScroll: true });
+      const doc = triggerRef.current?.ownerDocument;
+      if (target && doc && doc.activeElement === doc.body && panelRef.current?.contains(target)) target.focus({ preventScroll: true });
     }, [open, confirming, busy]);
     const toggleTeam = async () => {
-      if (!hasBoard || disabled || submitting.current || teamAction === null) return;
+      if (!alive.current || !hasBoard || disabled || submitting.current || teamAction === null) return;
       if (teamAction === 'confirm' && !confirming) { setConfirming(true); return; }
       submitting.current = true;
       pendingFocus.current = teamSwitch;
@@ -323,8 +310,9 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
       setTeamSaving(true);
       setTeamFailure(null);
       try {
-        const result = await props.setTeamEnabled(teamAction === 'enable');
+        const result = await props.setTeamEnabled(teamAction === 'enable', canEditSettings);
         if (!result?.ok) throw new Error(result?.error?.message || t('board.noResult'));
+        if (alive.current && result.defaultSaved === false) setTeamFailure(t('board.defaultFailed'));
       } catch (reason) {
         if (alive.current) setTeamFailure(t('board.failed', { message: reason instanceof Error ? reason.message : String(reason) }));
       } finally {
@@ -338,6 +326,7 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
       focus(triggerRef);
     }, [open, busy]);
     const reload = () => {
+      if (!alive.current || currentMode() !== mode) return;
       setError(null);
       controller.load().catch(reason => {
         if (alive.current) setError(t('error.load', { message: reason instanceof Error ? reason.message : String(reason) }));
@@ -357,14 +346,15 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
       reload();
     };
     const submit = async (selection, closeAfter = true) => {
-      if (disabled || submitting.current) return;
+      if (!alive.current || disabled || submitting.current || currentMode() !== mode) return;
       submitting.current = true;
-      pendingFocus.current = document.activeElement;
+      pendingFocus.current = triggerRef.current?.ownerDocument.activeElement;
       setLocalBusy(true);
       setError(null);
       const started = epoch.current;
       try {
-        const result = await selectAndRemember(controller, effortMemory, selection, state.current, currentModel);
+        const result = await selectAndRemember(controller, effortMemory, selection, state.current, currentModel,
+          () => alive.current && currentMode() === mode);
         if (!alive.current || epoch.current !== started) return;
         if (!result?.ok) {
           const failure = result?.error;
@@ -386,7 +376,7 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
     const choose = choice => {
       if (!choice || disabled) return;
       if (choice.key === currentKey) { setSuppressRing(true); close(true); return; }
-      void submit(selectionFor(choice.provider.id, choice.model, state.current, effortMemory.get(choice.key)));
+      void submit(selectionFor(choice.provider.id, choice.model, state.current, effortMemory?.get(choice.key)));
     };
     const setDraft = value => {
       if (commitTimer.current) { clearTimeout(commitTimer.current); commitTimer.current = null; }
@@ -429,30 +419,32 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
 
     React.useLayoutEffect(() => {
       if (!open) return;
+      const view = triggerRef.current?.ownerDocument.defaultView;
+      if (!view) return;
       const measure = event => {
         if (!triggerRef.current || !panelRef.current) return;
         // Scrolling inside the picker never moves its composer anchor.
-        if (event?.type === 'scroll' && event.target instanceof Node && panelRef.current.contains(event.target)) return;
-        const viewport = window.visualViewport;
+        if (event?.type === 'scroll' && event.target instanceof view.Node && panelRef.current.contains(event.target)) return;
+        const viewport = view.visualViewport;
         const next = panelGeometry(triggerRef.current.getBoundingClientRect(), {
           left: viewport?.offsetLeft ?? 0, top: viewport?.offsetTop ?? 0,
-          width: viewport?.width ?? window.innerWidth, height: viewport?.height ?? window.innerHeight,
+          width: viewport?.width ?? view.innerWidth, height: viewport?.height ?? view.innerHeight,
         }, columns.length, height);
         setPosition(previous => previous && Object.keys(next).every(key => previous[key] === next[key]) ? previous : next);
       };
       measure();
-      window.addEventListener('resize', measure);
-      window.addEventListener('scroll', measure, true);
-      window.visualViewport?.addEventListener('resize', measure);
-      window.visualViewport?.addEventListener('scroll', measure);
-      const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+      view.addEventListener('resize', measure);
+      view.addEventListener('scroll', measure, true);
+      view.visualViewport?.addEventListener('resize', measure);
+      view.visualViewport?.addEventListener('scroll', measure);
+      const observer = view.ResizeObserver ? new view.ResizeObserver(measure) : null;
       observer?.observe(triggerRef.current);
       observer?.observe(panelRef.current);
       return () => {
-        window.removeEventListener('resize', measure);
-        window.removeEventListener('scroll', measure, true);
-        window.visualViewport?.removeEventListener('resize', measure);
-        window.visualViewport?.removeEventListener('scroll', measure);
+        view.removeEventListener('resize', measure);
+        view.removeEventListener('scroll', measure, true);
+        view.visualViewport?.removeEventListener('resize', measure);
+        view.visualViewport?.removeEventListener('scroll', measure);
         observer?.disconnect();
       };
     }, [open, columns.length, height]);
@@ -464,6 +456,8 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
     }, [open, position, highlighted, coarse]);
     React.useEffect(() => {
       if (!open) return;
+      const doc = triggerRef.current?.ownerDocument;
+      if (!doc) return;
       const outside = event => {
         if (triggerRef.current?.contains(event.target) || panelRef.current?.contains(event.target)) return;
         close(false);
@@ -475,11 +469,11 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
         if (confirming) cancelDisable();
         else close(true);
       };
-      document.addEventListener('pointerdown', outside);
-      document.addEventListener('keydown', escape);
+      doc.addEventListener('pointerdown', outside);
+      doc.addEventListener('keydown', escape);
       return () => {
-        document.removeEventListener('pointerdown', outside);
-        document.removeEventListener('keydown', escape);
+        doc.removeEventListener('pointerdown', outside);
+        doc.removeEventListener('keydown', escape);
       };
     }, [open, close, confirming, cancelDisable]);
     // Do not auto-scroll on pointer focus: a drag can start on a partially
@@ -505,7 +499,7 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
       const inTrigger = event.target === triggerRef.current;
       // Scrolling can leave DOM focus on a model in a previous column. The
       // first activation brings focus back into view without selecting it.
-      if (inOption && event.target.dataset.pmcOption !== tabKey && (event.key === 'Enter' || event.key === ' ')) {
+      if (inOption && event.target !== optionRefs.current.get(tabKey) && (event.key === 'Enter' || event.key === ' ')) {
         event.preventDefault();
         focusOption(tabKey);
         return;
@@ -531,7 +525,7 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
         if (next) focusOption(next);
       } else if (event.key === 'Tab') {
         const stops = [...panelRef.current.querySelectorAll('button,input,[tabindex="0"]')].filter(node => !node.disabled && node.tabIndex >= 0);
-        const index = stops.indexOf(document.activeElement);
+        const index = stops.indexOf(panelRef.current.ownerDocument.activeElement);
         if (event.shiftKey && index <= 0) {
           event.preventDefault(); close(true);
         } else if (!event.shiftKey && inTrigger && stops.length) {
@@ -541,22 +535,20 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
         }
       }
     };
-    if (unavailable) return null;
-    const label = currentModel?.name || t('trigger.select');
+    const label = (currentProvider?.isPool ? currentChoice.model.name : currentModel?.name) || t('trigger.select');
     // Use the option's model name without the account/pool prefix when space is tight.
     const compactLabel = currentChoice?.model.name || label;
-    const source = currentProvider ? routeLabel(currentProvider, true) : currentGroup?.name;
-    const currentBadge = resolveText(currentModel?.badge?.text);
-    const aria = currentModel ? t('trigger.aria', { model: label, provider: source }) : t('trigger.select');
+    const source = currentProvider ? routeLabel(currentProvider) : currentGroup?.name;
+    const currentBadge = badgeText(currentChoice?.model, language);
+    const aria = currentModel ? t('trigger.aria', { model: compactLabel, provider: source }) : t('trigger.select');
     const errors = [
       shownError ? h('div', { key: 'error', className: 'pmc-error', role: 'alert' }, shownError) : null,
       hasBoard && teamFailure ? h('div', { key: 'team', className: 'pmc-error', role: 'alert' }, teamFailure) : null,
       state.failures.length ? h('div', { key: 'failures', className: 'pmc-error pmc-warning', role: 'status' },
         ...state.failures.map(failure => h('div', { key: failure.id }, t('error.provider', { name: failure.name, message: failure.message })))) : null,
     ].filter(Boolean);
-    const displaySource = currentProvider?.isPool ? `${providerName(currentProvider)} · ${poolTagText(t('provider.pool'), account)}` : source;
     const info = busy ? t('status.selecting') : loading ? t('status.loading')
-      : displaySource || t('status.results', { models: choices.length, sources: countSources(choices) });
+      : source || t('status.results', { models: choices.length, sources: countSources(choices) });
     const pageButton = (target, text, path) => {
       return h('button', {
         type: 'button', className: 'pmc-icon-button', title: text, 'aria-label': text, 'aria-controls': `${id}-columns`,
@@ -611,17 +603,17 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
               },
                 redundant ? null : h('div', { className: 'pmc-provider-heading', id: `${id}-provider-${columnIndex}-${providerIndex}`, title: providerName(provider) },
                   h('span', { className: 'pmc-provider-name' }, providerName(provider)),
-                  poolTag(provider, currentProvider === provider),
+                  poolTag(provider),
                 ),
                 ...provider.models.map(model => {
                   const key = modelKey(provider.id, model.id);
                   const selected = key === currentKey;
                   const pending = state.pending?.provider === provider.id && state.pending?.model === model.id;
-                  const source = routeLabel(provider, selected);
-                  const tag = resolveText(model.badge?.text);
+                  const source = routeLabel(provider);
+                  const tag = badgeText(model, language);
                   return h('button', {
                     type: 'button', role: 'radio', 'aria-checked': selected, className: 'pmc-model', key,
-                    'data-pmc-option': key, disabled,
+                    'data-pmc-option': '', disabled,
                     'aria-label': [t('option.aria', { model: model.name, provider: source }), tag].filter(Boolean).join(' · '),
                     title: [model.name, source, tag, model.description].filter(Boolean).join('\n'),
                     tabIndex: key === tabKey ? 0 : -1,
@@ -644,14 +636,14 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
           key: currentKey, id, t, positions, index: sliderIndex, disabled, setDraft, commit: commitEffort, schedule: scheduleEffort,
         }) : null,
         !hasBoard ? null : confirming ? h('div', { className: 'pmc-confirm', role: 'group', 'aria-labelledby': `${id}-warning` },
-          h('span', { id: `${id}-warning` }, t('board.warning')),
+          h('span', { id: `${id}-warning` }, t(props.savesTeamDefault ? 'board.warningDefault' : 'board.warning')),
           h('div', { className: 'pmc-confirm-actions' },
             h('button', { type: 'button', disabled: disabled || teamAction !== 'confirm', onClick: toggleTeam }, t('board.confirm')),
             h('button', { type: 'button', autoFocus: true, onClick: cancelDisable }, t('board.cancel')),
           ),
         ) : h('button', {
           type: 'button', className: 'pmc-model pmc-team-switch', role: 'switch', ref: teamSwitch,
-          'aria-checked': teamEnabled, title: t('board.description'), disabled: disabled || teamAction === null,
+          'aria-checked': teamEnabled, 'aria-description': boardDescription, title: boardDescription, disabled: disabled || teamAction === null,
           onClick: toggleTeam,
         },
           h('span', { className: 'pmc-setting-label' }, boardIcon(), t('board.title')),
@@ -665,7 +657,7 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
       h('button', {
         ref: triggerRef, type: 'button', className: 'pmc-trigger', disabled: locked || busy,
         'data-selection-focus': suppressRing ? 'true' : undefined,
-        title: [label, source, currentBadge, effortName].filter(Boolean).join(' · '),
+        title: [compactLabel, source, currentBadge, effortName].filter(Boolean).join(' · '),
         'aria-label': [aria, currentBadge, effortName].filter(Boolean).join(' · '), 'aria-haspopup': 'dialog', 'aria-expanded': open,
         'aria-controls': open ? `${id}-panel` : undefined,
         onBlur: () => setSuppressRing(false),
@@ -676,14 +668,15 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
           if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); show(); }
         },
       },
-        poolTag(currentProvider, true),
+        poolTag(currentProvider),
         badge(currentModel, currentBadge),
         h('span', { className: 'pmc-trigger-text pmc-trigger-text-full' }, label),
         h('span', { className: 'pmc-trigger-text pmc-trigger-text-compact' }, compactLabel),
         effortName ? h('span', { className: 'pmc-trigger-effort' }, effortName) : null,
         busy ? spinner() : glyph(['M6 8l4 4 4-4'], 'pmc-chevron', { 'data-open': open }),
       ),
-      panel ? ReactDOM.createPortal(panel, document.body) : null,
+      // Older shells without a DocumentPortal still need the composer's own document.
+      !panel ? null : Portal ? h(Portal, null, panel) : ReactDOM.createPortal(panel, triggerRef.current.ownerDocument.body),
     );
   }
 
@@ -695,20 +688,28 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
       const effortMemory = createEffortMemory();
       // The shipped selector publishes its directory in a child activation.
       // Follow that service lifetime rather than making our entry wait on it.
-      ctx.inject(['slots', 'modelDirectories'], scope => {
+      ctx.inject(['slots', 'modelDirectories', 'sessions'], scope => {
         const directories = scope.get('modelDirectories');
         if (!directories || typeof directories.directoryFor !== 'function') return;
+        const sessions = scope.get('sessions');
+        if (typeof sessions?.binding !== 'function' || typeof sessions.subagentAddress !== 'function'
+            || typeof sessions.list?.getSnapshot !== 'function') return;
+        const pickerGroups = typeof directories.pickerGroups === 'function' ? groups => directories.pickerGroups(groups) : undefined;
         // Smaller priorities win; keep the shipped selector registered as fallback.
-        scope.slots.inject(SLOT, () => scope.slots.register({
-          name: SLOT, priority: -1000, locale: NS,
-          inject: sessionId => {
-            const teams = scope.get('remote.agentTeams');
-            return {
-              controller: directories.directoryFor(sessionId), locale: scope.locale, rpc: scope.get('connection')?.rpc,
-              setTeamEnabled: typeof teams?.setEnabled === 'function' ? enabled => teams.setEnabled(sessionId, enabled) : undefined,
-            };
-          },
-        }, props => h(Picker, { ...props, key: props.sessionId, t, effortMemory })));
+        scope.slots.inject(SLOT, () => {
+          let active = true;
+          const unregister = scope.slots.register({
+            name: SLOT, priority: -1000, locale: NS,
+            inject: sessionId => {
+              const currentMode = sessionModeReader(sessions, sessionId, () => active);
+              return {
+                controller: directories.directoryFor(sessionId), locale: scope.locale, pickerGroups, currentMode,
+                ...teamControls(scope, sessionId, () => currentMode() === 'root'),
+              };
+            },
+          }, props => h(SessionPicker, { ...props, key: props.sessionId, t, effortMemory }));
+          return () => { active = false; unregister(); };
+        });
       });
     },
   };

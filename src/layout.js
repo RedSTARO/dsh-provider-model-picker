@@ -3,10 +3,10 @@ const FAMILY_RULES = [
   ['deepseek', /(?:^|[^a-z])deepseek(?:$|[^a-z])/i],
   ['anthropic', /(?:^|[^a-z])(?:claude|anthropic)(?:$|[^a-z])/i],
   ['openai', /(?:^|[^a-z])(?:gpt|chatgpt|codex|openai)(?:$|[^a-z])|(?:^|[/\s:])o[134](?:$|[-.\s])/i],
-  ['google', /(?:^|[^a-z])(?:gemini|gemma)(?:$|[^a-z])/i],
+  ['google', /(?:^|[^a-z])(?:gemini|gemma|google)(?:$|[^a-z])/i],
   ['xai', /(?:^|[^a-z])(?:grok|xai)(?:$|[^a-z])/i],
   ['qwen', /(?:^|[^a-z])(?:qwen|qwq)(?:$|[^a-z])/i],
-  ['meta', /(?:^|[^a-z])llama(?:$|[^a-z])/i],
+  ['meta', /(?:^|[^a-z])(?:llama|meta)(?:$|[^a-z])/i],
   ['mistral', /(?:^|[^a-z])(?:mistral|mixtral|codestral|magistral|ministral)(?:$|[^a-z])/i],
 ];
 const FAMILY_ORDER = [...FAMILY_RULES.map(([id]) => id), 'other'];
@@ -15,149 +15,100 @@ export function modelKey(provider, model) {
   return JSON.stringify([provider, model]);
 }
 
-export function poolTagText(pool, label) {
-  const name = label?.trim().replace(/^([^@\s]+)@[^@\s]+$/, '$1');
-  return name ? `${pool} · ${name}` : pool;
-}
-
-// A routed pool can already include the localized prefix. The heading and
-// trigger each show a single badge, regardless of which pool format is used.
-export function providerTitle(provider, poolLabel) {
-  const prefix = `${poolLabel} · `;
-  return provider.isPool && provider.name.startsWith(prefix) ? provider.name.slice(prefix.length) : provider.name;
+function maker(name) {
+  return FAMILY_RULES.find(([, pattern]) => pattern.test(name ?? ''))?.[0];
 }
 
 export function familyOf(group, model) {
-  // Prefer the exact model over a reseller's name, which may cover several makers.
-  for (const text of [model.id, model.name, group.name, group.id.startsWith('~') ? '' : group.id]) {
-    for (const [family, pattern] of FAMILY_RULES) if (pattern.test(text ?? '')) return family;
-  }
-  if (/^(?:google|antigravity)$/i.test(group.id)) return 'google';
-  if (/^(?:meta)$/i.test(group.id)) return 'meta';
-  return 'other';
+  // Do not infer the maker from an opaque routing key or an alias.
+  return maker(model.name) ?? maker(group.name) ?? 'other';
 }
 
-/**
- * dsh-plugin-subscriptions exposes each account's independent route under the
- * reserved `~account:<account>:<model>` model id and prefixes its display name
- * with `<alias> · `. Presentation splits those entries back out by account so
- * the prefix becomes a heading instead of a repeated part of every name.
- * Routing still uses the original id; only names are cleaned here.
- */
-export const ACCOUNT_MODEL_PREFIX = '~account:';
-export const POOL_MODEL_PREFIX = '~pool:';
-
-export function accountModelOf(model) {
-  if (typeof model?.id !== 'string' || !model.id.startsWith(ACCOUNT_MODEL_PREFIX)) return null;
-  const rest = model.id.slice(ACCOUNT_MODEL_PREFIX.length);
-  const separator = rest.indexOf(':');
-  if (separator <= 0) return null;
-  let account, modelId;
-  try {
-    account = decodeURIComponent(rest.slice(0, separator));
-    modelId = decodeURIComponent(rest.slice(separator + 1));
-  } catch {
-    return null;
-  }
-  if (!account || !modelId) return null;
-  const name = typeof model.name === 'string' ? model.name : '';
-  const marker = name.indexOf(' · ');
-  return {
-    account,
-    modelId,
-    label: marker > 0 ? name.slice(0, marker) : account,
-    name: marker > 0 ? name.slice(marker + 3) : model.name,
-  };
+export function badgeText(model, language = 'en') {
+  const text = model?.badge?.text;
+  if (typeof text === 'string') return text;
+  return text?.[language] ?? text?.[language.split('-')[0]] ?? text?.en ?? '';
 }
 
-export function poolModelOf(model) {
-  if (typeof model?.id !== 'string' || !model.id.startsWith(POOL_MODEL_PREFIX)) return null;
-  const rest = model.id.slice(POOL_MODEL_PREFIX.length);
-  if (!rest || rest.includes(':')) return null;
-  let modelId;
-  try {
-    modelId = decodeURIComponent(rest);
-  } catch {
-    return null;
-  }
-  if (!modelId) return null;
-  const name = typeof model.name === 'string' ? model.name : '';
-  const marker = name.indexOf(' · ');
-  return {
-    modelId,
-    label: marker > 0 ? name.slice(0, marker) : null,
-    name: marker > 0 ? name.slice(marker + 3) : model.name,
-  };
+// These are visible labels, not an assertion about which account served a request.
+function isPoolLabel(text) {
+  return /^(?:账号池|账户池|account pool)$/i.test(text?.trim() ?? '');
 }
 
-export function buildColumns(groups, options = {}) {
-  const poolLabel = options.poolLabel;
-  const families = new Map();
-  // Keep DSH's official routes first without changing any model's catalog order.
+function displayParts(text) {
+  const split = text?.indexOf(' · ');
+  if (!(split > 0)) return null;
+  const label = text.slice(0, split).trim();
+  const name = text.slice(split + 3).trim();
+  // Keep ordinary model suffixes such as "GPT 5 · Preview" on the model.
+  if (!label || !name || (maker(label) && !maker(name))) return null;
+  return { label, name };
+}
+
+function legacyPickerGroups(groups, accountName) {
+  // Match /model on DSH versions without modelDirectories.pickerGroups().
   const priority = id => id === 'deepseek-account' ? 0 : id === 'deepseek-official' ? 1 : 2;
-  const ordered = groups.map((group, index) => ({ group, index }))
-    .sort((a, b) => priority(a.group.id) - priority(b.group.id) || a.index - b.index);
-  for (const { group } of ordered) {
+  return groups.map(({ id, name, models }) => ({
+    id, models, name: id === 'deepseek-account' ? accountName ?? name : name,
+  })).sort((a, b) => priority(a.id) - priority(b.id));
+}
+
+export function buildColumns(groups, { language = 'en', pickerGroups, accountName } = {}) {
+  const families = new Map();
+  const ordered = pickerGroups ? pickerGroups(groups) : legacyPickerGroups(groups, accountName);
+  for (const group of ordered) {
+    const heading = displayParts(group.name);
+    const shared = isPoolLabel(heading?.label);
+    const providerName = shared ? heading.name : group.name;
+    const occurrences = new Map();
     const split = new Map();
     for (const model of group.models) {
-      const account = accountModelOf(model);
-      const pool = account ? null : poolModelOf(model);
-      // Family comes from the routed model, never from an account alias prefix.
-      const family = account
-        ? familyOf(group, { id: account.modelId, name: account.name })
-        : pool
-          ? familyOf(group, { id: pool.modelId, name: pool.name })
-          : familyOf(group, model);
-      if (!split.has(family)) split.set(family, { base: [], pool: [], accounts: new Map() });
-      const bucket = split.get(family);
-      if (pool) {
-        bucket.pool.push({ model: { ...model, name: pool.name }, label: pool.label });
-        continue;
-      }
-      if (!account) {
-        bucket.base.push(model);
-        continue;
-      }
-      let entry = bucket.accounts.get(account.account);
-      if (!entry) {
-        entry = { key: `${group.id}\u0000${account.account}`, name: account.label, models: [] };
-        bucket.accounts.set(account.account, entry);
-      }
-      entry.models.push({ ...model, name: account.name });
+      const parts = displayParts(model.name);
+      const poolPrefix = isPoolLabel(parts?.label);
+      const poolBadge = isPoolLabel(badgeText(model, language));
+      const isPool = poolPrefix || poolBadge || (shared && !parts);
+      const alias = poolPrefix ? null : parts?.label ?? null;
+      const name = parts?.name ?? model.name;
+      const family = familyOf(group, { name });
+      // The catalog has no account identity. Number repeated display rows in
+      // catalog order, without ever merging or reconstructing a route.
+      const row = JSON.stringify([alias, isPool, name]);
+      const copy = occurrences.get(row) ?? 0;
+      occurrences.set(row, copy + 1);
+      const key = JSON.stringify([group.id, alias, isPool, copy]);
+      if (!split.has(family)) split.set(family, new Map());
+      const sources = split.get(family);
+      if (!sources.has(key)) sources.set(key, {
+        key, id: group.id, name: alias ?? providerName, isPool,
+        order: alias ? 2 : isPool ? 1 : 0, models: [],
+      });
+      // The heading already renders the pool tag. Preserve unrelated badges
+      // and each exact model's own reasoning metadata on the display row.
+      sources.get(key).models.push({
+        id: model.id, name, description: model.description, reasoning: model.reasoning,
+        badge: poolBadge ? undefined : model.badge,
+      });
     }
-    for (const [family, bucket] of split) {
+    for (const [family, sources] of split) {
       if (!families.has(family)) families.set(family, { id: family, providers: [] });
-      const providers = families.get(family).providers;
-      if (bucket.base.length) {
-        // The subscriptions plugin marks its native shared route in the provider name.
-        // Only the base group inherits the tag, never the pinned account rows.
-        const prefix = /^(?:账号池|Account Pool) · (?=.)/.exec(group.name);
-        providers.push({ key: group.id, id: group.id, name: prefix ? group.name.slice(prefix[0].length) : group.name,
-          isPool: !!prefix, account: null, models: bucket.base });
-      }
-      if (bucket.pool.length) {
-        const heading = poolLabel || bucket.pool.find(item => item.label)?.label || 'Account Pool';
-        providers.push({
-          key: `${group.id}\u0000~pool`, id: group.id, name: `${heading} · ${group.name || group.id}`,
-          account: `${group.id}\u0000~pool`, isPool: true, models: bucket.pool.map(item => item.model),
-        });
-      }
-      for (const entry of bucket.accounts.values()) {
-        providers.push({ key: entry.key, id: group.id, name: entry.name, account: entry.key, models: entry.models });
-      }
+      families.get(family).providers.push(...[...sources.values()].sort((a, b) => a.order - b.order));
     }
   }
   const columns = FAMILY_ORDER.filter(id => families.has(id)).map(id => families.get(id));
-  // Visible ordinals are per column: one account's label keeps one heading when
-  // it spans several maker columns, while true duplicates in one column number.
+  // A pool badge already distinguishes it from a plain group with the same title.
+  const headingKey = provider => JSON.stringify([provider.name, provider.isPool]);
   for (const column of columns) {
     const counts = new Map();
-    for (const provider of column.providers) counts.set(provider.name, (counts.get(provider.name) ?? 0) + 1);
+    for (const provider of column.providers) {
+      const key = headingKey(provider);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
     const seen = new Map();
     for (const provider of column.providers) {
-      if ((counts.get(provider.name) ?? 0) < 2) { provider.ordinal = null; continue; }
-      const ordinal = (seen.get(provider.name) ?? 0) + 1;
-      seen.set(provider.name, ordinal);
+      const key = headingKey(provider);
+      if (counts.get(key) < 2) { provider.ordinal = null; continue; }
+      const ordinal = (seen.get(key) ?? 0) + 1;
+      seen.set(key, ordinal);
       provider.ordinal = ordinal;
     }
   }
@@ -222,9 +173,9 @@ export function selectionFor(provider, model, current, remembered) {
   return { provider, model: model.id, ...(reasoningEffort === undefined ? {} : { reasoningEffort }) };
 }
 
-export async function selectAndRemember(controller, memory, selection, current, currentModel) {
+export async function selectAndRemember(controller, memory, selection, current, currentModel, isActive = () => true) {
   const result = await controller.select(selection);
-  if (!result?.ok || !current || !currentModel) return result;
+  if (!memory || !result?.ok || !current || !currentModel || !isActive()) return result;
   const key = modelKey(current.provider, current.model);
   if (current.provider === selection.provider && current.model === selection.model) {
     // Slider change, including a return to the provider default.
