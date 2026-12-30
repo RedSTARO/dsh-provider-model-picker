@@ -256,8 +256,8 @@ export function dragAxis(dx, dy) {
   return Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
 }
 
-// Each segment needs enough space for an unambiguous label. Unusually long
-// names and large catalogs use the continuous track with one value instead.
+// Match the 12px segment labels. The six-stop desktop control must fit
+// “Extra High”; long labels and large catalogs use the compact scale.
 export function effortFits(positions, width) {
   if (!positions.length || positions.length > 6) return false;
   const cell = width / positions.length;
@@ -267,14 +267,22 @@ export function effortFits(positions, width) {
   });
 }
 
-// Horizontal footer controls share one row, stacking on narrow panels.
-export function desiredPanelHeight(columns, hasEffort, hasError, headingHidden, hasBoard = false, narrow = false, coarse = false) {
-  const row = coarse ? 44 : 36;
+// Follow the menu's 34px model rows, 3px group gaps and 11/16 sticky labels.
+// A pool tag is 19px tall; otherwise the group label takes 16px + 6px padding.
+export function desiredPanelHeight(columns, { hasEffort, hasError, headingHidden, hasBoard, width = 1024, coarse } = {}) {
+  const row = coarse ? 44 : 34;
+  const narrow = width < 600;
+  const visible = visibleColumns(width, columns.length);
+  const overflow = columns.length > visible;
+  const makerStrip = overflow && visible === 1;
   const rows = Math.max(0, ...columns.map(column => Math.max(72, column.providers.reduce(
-    (height, group, index) => height + (index ? 6 : 0) + (headingHidden?.(group, column) ? 0 : 28) + group.models.length * row, 0) + 8)));
-  const footer = narrow && hasEffort ? (coarse ? 101 : 87) : hasEffort || hasBoard ? row + 20 : 0;
-  const chrome = 52 + footer + (hasError ? 36 : 0);
-  return Math.min(540, Math.max(240, rows + (narrow ? row + 4 : 36) + chrome));
+    (height, group, index) => height + (index ? 3 : 0) + (headingHidden?.(group, column) ? 0 : group.isPool ? 25 : 22)
+      + group.models.length * row, 0) + 4)));
+  const heading = makerStrip ? row + (coarse ? 16 : 12) : 32;
+  const stackedSwitch = width < 288 && hasBoard ? row + 2 : 0;
+  const footer = narrow && hasEffort ? 2 * row + 15 + stackedSwitch : hasEffort || hasBoard ? row + 17 : 0;
+  const chrome = (coarse ? 53 : 46) + footer + (hasError ? 34 : 0) + (overflow && !coarse ? 8 : 0);
+  return Math.min(540, Math.max(240, rows + heading + chrome));
 }
 
 export function panelGeometry(anchor, viewport, columnCount, desiredHeight) {

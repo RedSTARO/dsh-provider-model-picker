@@ -5,6 +5,7 @@
   },
   "ui": {
     "trigger.select": "Select model",
+    "trigger.team": "Teamwork enabled",
     "trigger.aria": "Select model, current {model}, provider {provider}",
     "panel.title": "Select model",
     "panel.columns": "Models by maker and provider",
@@ -14,6 +15,7 @@
     "action.next": "Next model family",
     "status.loading": "Loading models…",
     "status.selecting": "Applying selection…",
+    "status.savingTeam": "Saving teamwork settings…",
     "status.results": "{models} models · {sources} sources",
     "status.empty": "No models available.",
     "error.action": "Could not select model: {message}",

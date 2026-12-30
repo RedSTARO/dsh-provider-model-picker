@@ -4,7 +4,7 @@ DeepSeek Harness 的本地 UI 插件。点击输入框原来的模型入口直�
 
 ## 行为
 
-- 顶部显示当前模型和来源，已选模型用浅底和对勾标记。宽屏并排展示最多四个完整的厂商栏，左右箭头可移动一栏；单栏时可点选厂商名或横向滑动。切换厂商只移动列表，不会提交模型选择。
+- 顶部显示当前模型和来源。与 DSH 原生菜单一样，行尾对勾标记已选模型，浅底表示鼠标悬停或键盘焦点；开启团队协作时，输入栏会显示团队标记。宽屏并排展示最多四个完整的厂商栏，左右箭头可移动一栏；单栏时可点选厂商名或横向滑动。切换厂商只移动列表，不会提交模型选择。
 - 列表超出面板宽度时，可按住鼠标左键横拖、用触控板左右滑动、拖动底部滚动条或按 **Shift + 滚轮** 横滚。普通滚轮在厂商标题或短列表上横滚，在长列表内上下滚动。窄屏顶部的厂商条也可横滚。
 - 输入栏变窄时，模型按钮保留当前模型名和已有的模型标签、账号池标签，文字过长时用省略号；打开面板可看完整模型名，以及模型支持的推理等级。
 - 每栏独立纵向滚动，提供商标题吸顶。单个提供商与栏名相同时不再重复。账号池标签显示在分组标题和输入栏里，不在每个模型旁重复。
@@ -35,7 +35,7 @@ JavaScript syntax, package resources, classification, provider isolation, select
 
 ## English
 
-A local selector replacement for DeepSeek Harness. The header shows the current model and source. Browse up to four full maker columns at once or choose a maker from the strip on narrow screens. The footer shows a labeled effort slider when space permits, a compact scale for long lists, or just the value for a single level.
+A local selector replacement for DeepSeek Harness. The header shows the current model and source. A trailing check identifies the selected model, while the menu highlight follows hover and keyboard focus. The composer indicates when teamwork is on. Browse up to four full maker columns at once or choose a maker from the strip on narrow screens. The footer shows a labeled effort slider when space permits, a compact scale for long lists, or just the value for a single level.
 
 Scroll across overflowing columns with a horizontal swipe, a mouse drag, the scrollbar or **Shift + wheel**. The regular wheel scrolls long columns vertically and moves sideways over short columns or maker headings. The narrow maker strip also scrolls horizontally.
 

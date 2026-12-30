@@ -11,7 +11,10 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
   const checkIcon = () => glyph(['M4 10l4 4 8-8'], 'pmc-tick', { strokeWidth: 2 });
   const layersIcon = () => glyph(['M2 6l8-4 8 4-8 4z', 'M2 10l8 4 8-4', 'M2 14l8 4 8-4']);
   const effortIcon = () => glyph(['M3 15a8 8 0 1 1 14 0', 'M10 12l4-5', 'M4 15h12']);
-  const boardIcon = () => glyph(['M4 3h12a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 16 17H4a1.5 1.5 0 0 1-1.5-1.5v-11A1.5 1.5 0 0 1 4 3Z', 'M6.5 6.5v6m3.5-6v3.5m3.5-3.5v5']);
+  const teamIcon = () => glyph([
+    'M8 4V2m-2.5 2h5A2 2 0 0 1 12.5 6v3a2 2 0 0 1-2 2h-5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z',
+    'M6.3 7.5h.1m3.2 0h.1M2.5 17c0-5 11-5 11 0M15 5.5c2 0 2 1.5 2 2.5s0 3-2 3m0 2.5q2.5 1 2.5 3.5',
+  ]);
   const spinner = () => h('span', { className: 'pmc-spinner', 'aria-hidden': true });
   const focus = ref => ref.current?.focus({ preventScroll: true });
 
@@ -106,14 +109,17 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
     }, []);
     const count = positions.length;
     const value = positions[index];
-    const segmented = count > 1 && effortFits(positions, width - 6);
+    // Keep the label grid, selection and range stops on the same inner width.
+    const inset = 3;
+    const innerWidth = width - 2 * inset;
+    const segmented = count > 1 && effortFits(positions, innerWidth);
     const progress = `${effortPercent(index, count)}%`;
     return h('div', { className: 'pmc-effort' },
       h('span', { id: `${id}-effort-label`, className: 'pmc-setting-label' }, effortIcon(), t('effort.label')),
       h('div', { ref: track, className: 'pmc-effort-control', 'data-disabled': disabled },
         count === 1 ? h('span', { className: 'pmc-value', title: value.description }, value.name) : h('div', {
           className: segmented ? 'pmc-segments' : 'pmc-track',
-          style: { '--pmc-count': count, '--pmc-index': index, '--pmc-progress': progress },
+          style: { '--pmc-inset': `${inset}px`, '--pmc-count': count, '--pmc-index': index, '--pmc-progress': progress },
         },
           segmented ? positions.map((position, i) => h('span', {
             key: position.effort ?? '', className: 'pmc-step', 'aria-hidden': true, 'data-active': i === index,
@@ -127,7 +133,7 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
           h('input', {
             id: `${id}-effort`, className: 'pmc-range', type: 'range', min: 0, max: count - 1, step: 1,
             value: index, disabled, 'aria-labelledby': `${id}-effort-label`, 'aria-valuetext': value.name,
-            style: { '--pmc-hit': segmented ? `${(width - 6) / count}px` : '16px' },
+            style: { '--pmc-hit': segmented ? `${innerWidth / count}px` : '16px' },
             title: value.description || value.name,
             onPointerDown: () => { dragging.current = true; },
             onInput: event => {
@@ -242,8 +248,10 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
     const headingHidden = (provider, column) => !provider.isPool && column.providers.length === 1
       && provider.name.trim().toLocaleLowerCase() === t(`family.${column.id}`).trim().toLocaleLowerCase();
     const coarse = props.useMediaQuery('(pointer: coarse)');
-    const height = desiredPanelHeight(columns, hasEffort, !!shownError || state.failures.length > 0 || !!teamFailure,
-      headingHidden, hasBoard, (position?.width ?? 0) < 600, coarse);
+    const height = desiredPanelHeight(columns, {
+      hasEffort, hasBoard, headingHidden, width: position?.width ?? 352, coarse,
+      hasError: !!shownError || state.failures.length > 0 || !!teamFailure,
+    });
     const badge = (model, text) => text && model?.badge
       ? h('span', { className: 'pmc-badge', 'data-tone': model.badge.tone, 'aria-hidden': true }, text)
       : null;
@@ -506,6 +514,7 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
       }
       if (makersRef.current?.contains(event.target) && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
         event.preventDefault();
+        event.stopPropagation();
         const target = event.key === 'Home' ? 0 : event.key === 'End' ? columns.length - 1
           : (first + (event.key === 'ArrowLeft' ? -1 : 1) + columns.length) % columns.length;
         scrollToColumn(target);
@@ -535,19 +544,22 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
         }
       }
     };
-    const label = (currentProvider?.isPool ? currentChoice.model.name : currentModel?.name) || t('trigger.select');
+    const waiting = !currentModel && loading;
+    const showTeam = teamEnabled === true && !waiting;
+    const teamLabel = showTeam ? t('trigger.team') : null;
+    const label = waiting ? t('status.loading') : (currentProvider?.isPool ? currentChoice.model.name : currentModel?.name) || t('trigger.select');
     // Use the option's model name without the account/pool prefix when space is tight.
     const compactLabel = currentChoice?.model.name || label;
     const source = currentProvider ? routeLabel(currentProvider) : currentGroup?.name;
     const currentBadge = badgeText(currentChoice?.model, language);
-    const aria = currentModel ? t('trigger.aria', { model: compactLabel, provider: source }) : t('trigger.select');
+    const aria = currentModel ? t('trigger.aria', { model: compactLabel, provider: source }) : label;
     const errors = [
       shownError ? h('div', { key: 'error', className: 'pmc-error', role: 'alert' }, shownError) : null,
       hasBoard && teamFailure ? h('div', { key: 'team', className: 'pmc-error', role: 'alert' }, teamFailure) : null,
       state.failures.length ? h('div', { key: 'failures', className: 'pmc-error pmc-warning', role: 'status' },
         ...state.failures.map(failure => h('div', { key: failure.id }, t('error.provider', { name: failure.name, message: failure.message })))) : null,
     ].filter(Boolean);
-    const info = busy ? t('status.selecting') : loading ? t('status.loading')
+    const info = teamSaving ? t('status.savingTeam') : busy ? t('status.selecting') : loading ? t('status.loading')
       : source || t('status.results', { models: choices.length, sources: countSources(choices) });
     const pageButton = (target, text, path) => {
       return h('button', {
@@ -558,14 +570,14 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
     };
     const panel = open ? h('section', {
       id: `${id}-panel`, ref: panelRef, className: 'pmc-panel', role: 'dialog', 'aria-label': t('panel.title'),
-      'aria-busy': busy, 'data-menu-material': '', onKeyDown: onPanelKeyDown,
+      'aria-busy': busy || loading, 'data-menu-material': 'translucent', onKeyDown: onPanelKeyDown,
       style: position ?? { left: 0, top: 0, width: 352, height, visibility: 'hidden' },
     },
       h('div', { className: 'pmc-header' },
         h('span', { className: 'pmc-mark' }, busy || loading ? spinner() : layersIcon()),
         h('div', { className: 'pmc-heading' },
-          h('span', { className: 'pmc-title', title: label }, compactLabel),
-          h('span', { className: 'pmc-meta', role: 'status', title: info }, info),
+          h('span', { className: 'pmc-title', title: label }, waiting ? t('panel.title') : compactLabel),
+          choices.length || busy ? h('span', { className: 'pmc-meta', role: 'status', title: info }, info) : null,
         ),
         overflow && !makerStrip ? h('div', { className: 'pmc-navigation' },
           pageButton(page.previous, t('action.previous'), 'M12 5l-5 5 5 5'),
@@ -602,8 +614,10 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
                   : { 'aria-labelledby': `${id}-provider-${columnIndex}-${providerIndex}` }),
               },
                 redundant ? null : h('div', { className: 'pmc-provider-heading', id: `${id}-provider-${columnIndex}-${providerIndex}`, title: providerName(provider) },
-                  h('span', { className: 'pmc-provider-name' }, providerName(provider)),
-                  poolTag(provider),
+                  h('div', { className: 'pmc-provider-content' },
+                    h('span', { className: 'pmc-provider-name' }, providerName(provider)),
+                    poolTag(provider),
+                  ),
                 ),
                 ...provider.models.map(model => {
                   const key = modelKey(provider.id, model.id);
@@ -638,15 +652,15 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
         !hasBoard ? null : confirming ? h('div', { className: 'pmc-confirm', role: 'group', 'aria-labelledby': `${id}-warning` },
           h('span', { id: `${id}-warning` }, t(props.savesTeamDefault ? 'board.warningDefault' : 'board.warning')),
           h('div', { className: 'pmc-confirm-actions' },
-            h('button', { type: 'button', disabled: disabled || teamAction !== 'confirm', onClick: toggleTeam }, t('board.confirm')),
             h('button', { type: 'button', autoFocus: true, onClick: cancelDisable }, t('board.cancel')),
+            h('button', { type: 'button', className: 'pmc-danger', disabled: disabled || teamAction !== 'confirm', onClick: toggleTeam }, t('board.confirm')),
           ),
         ) : h('button', {
           type: 'button', className: 'pmc-model pmc-team-switch', role: 'switch', ref: teamSwitch,
           'aria-checked': teamEnabled, 'aria-description': boardDescription, title: boardDescription, disabled: disabled || teamAction === null,
           onClick: toggleTeam,
         },
-          h('span', { className: 'pmc-setting-label' }, boardIcon(), t('board.title')),
+          h('span', { className: 'pmc-setting-label' }, teamIcon(), t('board.title')),
           teamSaving ? spinner() : null,
           h('span', { className: 'pmc-switch-track', 'aria-hidden': true }),
         ),
@@ -657,8 +671,9 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
       h('button', {
         ref: triggerRef, type: 'button', className: 'pmc-trigger', disabled: locked || busy,
         'data-selection-focus': suppressRing ? 'true' : undefined,
-        title: [compactLabel, source, currentBadge, effortName].filter(Boolean).join(' · '),
-        'aria-label': [aria, currentBadge, effortName].filter(Boolean).join(' · '), 'aria-haspopup': 'dialog', 'aria-expanded': open,
+        'data-team': showTeam ? '' : undefined, 'aria-busy': busy || waiting,
+        title: [compactLabel, source, currentBadge, effortName, teamLabel].filter(Boolean).join(' · '),
+        'aria-label': [aria, currentBadge, effortName, teamLabel].filter(Boolean).join(' · '), 'aria-haspopup': 'dialog', 'aria-expanded': open,
         'aria-controls': open ? `${id}-panel` : undefined,
         onBlur: () => setSuppressRing(false),
         onClick: () => open ? close(true) : show(),
@@ -672,8 +687,9 @@ export function createPlugin(React, ReactDOM, css, dictionaries) {
         badge(currentModel, currentBadge),
         h('span', { className: 'pmc-trigger-text pmc-trigger-text-full' }, label),
         h('span', { className: 'pmc-trigger-text pmc-trigger-text-compact' }, compactLabel),
+        showTeam ? h('span', { className: 'pmc-trigger-team' }, teamIcon()) : null,
         effortName ? h('span', { className: 'pmc-trigger-effort' }, effortName) : null,
-        busy ? spinner() : glyph(['M6 8l4 4 4-4'], 'pmc-chevron', { 'data-open': open }),
+        busy || waiting ? spinner() : glyph(['M4 7l6 6 6-6'], 'pmc-chevron', { 'data-open': open }),
       ),
       // Older shells without a DocumentPortal still need the composer's own document.
       !panel ? null : Portal ? h(Portal, null, panel) : ReactDOM.createPortal(panel, triggerRef.current.ownerDocument.body),

@@ -5,6 +5,7 @@
   },
   "ui": {
     "trigger.select": "选择模型",
+    "trigger.team": "团队协作已开启",
     "trigger.aria": "选择模型，当前为 {model}，提供商为 {provider}",
     "panel.title": "选择模型",
     "panel.columns": "按厂商和提供商分组的模型",
@@ -14,6 +15,7 @@
     "action.next": "下一家厂商",
     "status.loading": "正在加载模型…",
     "status.selecting": "正在应用选择…",
+    "status.savingTeam": "正在保存团队协作设置…",
     "status.results": "{models} 个模型 · {sources} 个来源",
     "status.empty": "暂无可用模型。",
     "error.action": "模型选择失败：{message}",

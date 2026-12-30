@@ -317,6 +317,12 @@ test('labeled effort segments fit common routes and give way to the scale before
   assert.equal(effortFits([], 320), false);
 });
 
+test('the desktop footer shows all six effort names including Extra High', () => {
+  const steps = ['None', 'Low', 'Medium', 'High', 'Max', 'Extra High'].map(name => ({ name }));
+  assert.equal(effortFits(steps, 460 - 2 * 3), true);
+  assert.equal(effortFits(steps, 320 - 2 * 3), false);
+});
+
 test('one to four whole columns fit the panel, and swipes resolve to valid maker indices', () => {
   const anchor = { top: 720, right: 760 };
   const viewport = { left: 0, top: 0, width: 1600, height: 900 };
@@ -370,21 +376,37 @@ test('small pointer jitter is not a drag and only horizontal drags pan columns',
 test('panel height follows content between compact and readable bounds', () => {
   const one = buildColumns([group('a', 'A', [model('m1', 'M1')])]);
   const many = buildColumns([group('a', 'A', Array.from({ length: 40 }, (_, index) => model(`m${index}`, `M ${index}`)))]);
-  assert.equal(desiredPanelHeight([], false, false), 240);
-  assert.ok(desiredPanelHeight(one, false, false) >= 240);
-  assert.ok(desiredPanelHeight(many, false, false) > desiredPanelHeight(one, false, false));
-  assert.ok(desiredPanelHeight(many, true, true) >= desiredPanelHeight(many, true, false));
-  assert.equal(desiredPanelHeight(many, true, true), 540);
+  assert.equal(desiredPanelHeight([]), 240);
+  assert.ok(desiredPanelHeight(one) >= 240);
+  assert.ok(desiredPanelHeight(many) > desiredPanelHeight(one));
+  assert.ok(desiredPanelHeight(many, { hasEffort: true, hasError: true }) >= desiredPanelHeight(many, { hasEffort: true }));
+  assert.equal(desiredPanelHeight(many, { hasEffort: true, hasError: true }), 540);
 });
 
 test('a provider heading the column already names costs no height', () => {
   const tall = buildColumns([group('a', 'A', Array.from({ length: 6 }, (_, index) => model(`m${index}`, `M ${index}`)))]);
-  assert.equal(desiredPanelHeight(tall, false, false, () => true), desiredPanelHeight(tall, false, false) - 28);
-  const wide = desiredPanelHeight(tall, true, false);
-  assert.equal(desiredPanelHeight(tall, true, false, undefined, true), wide, 'the board and effort share the desktop bar');
-  const narrow = desiredPanelHeight(tall, true, false, undefined, true, true);
+  assert.equal(desiredPanelHeight(tall, { headingHidden: () => true }), desiredPanelHeight(tall) - 22);
+  const wide = desiredPanelHeight(tall, { hasEffort: true });
+  const controls = { hasEffort: true, hasBoard: true };
+  assert.equal(desiredPanelHeight(tall, controls), wide, 'the board and effort share the desktop bar');
+  const narrow = desiredPanelHeight(tall, { ...controls, width: 351 });
   assert.ok(narrow > wide);
-  assert.ok(desiredPanelHeight(tall, true, false, undefined, true, true, true) > narrow);
+  assert.ok(desiredPanelHeight(tall, { ...controls, width: 351, coarse: true }) > narrow);
+});
+
+test('height reserves native rows, pool badges, narrow maker strip and wrapped footer controls', () => {
+  const catalog = [group('a', 'A', Array.from({ length: 5 }, (_, i) => model(`gpt-${i}`)))];
+  const five = buildColumns(catalog);
+  const six = buildColumns([group('a', 'A', [...catalog[0].models, model('gpt-extra')])]);
+  const pool = buildColumns([group('a', 'Account Pool · A', catalog[0].models)]);
+  const multi = buildColumns([...catalog, group('b', 'B', [model('claude')])]);
+  assert.equal(desiredPanelHeight(six) - desiredPanelHeight(five), 34);
+  assert.equal(desiredPanelHeight(pool) - desiredPanelHeight(five), 3);
+  const mobile = { width: 351, coarse: true };
+  assert.equal(desiredPanelHeight(six, mobile) - desiredPanelHeight(five, mobile), 44);
+  assert.ok(desiredPanelHeight(multi, mobile) > desiredPanelHeight(five, mobile));
+  const controls = { ...mobile, hasEffort: true, hasBoard: true };
+  assert.equal(desiredPanelHeight(five, { ...controls, width: 280 }) - desiredPanelHeight(five, controls), 46);
 });
 
 test('popup geometry stays inside desktop, laptop and mobile visual viewports', () => {
@@ -680,14 +702,40 @@ test('compact composer retains model and account-pool badges with bounded one-li
   assert.match(css, /\.pmc-trigger > \.pmc-badge\s*\{[^}]*flex:\s*0 1 auto;[^}]*max-width:\s*min\(96px,\s*22cqi\)/);
   assert.match(css, /\.pmc-trigger > \.pmc-pool-tag\s*\{[^}]*max-width:\s*min\(154px,\s*28cqi\)/);
   assert.match(artifact, /poolTag\(currentProvider\),\s*badge\(currentModel, currentBadge\),\s*h\('span', \{ className: 'pmc-trigger-text pmc-trigger-text-full'/);
-  assert.match(artifact, /'aria-label': \[aria, currentBadge, effortName\]/);
+  assert.match(artifact, /'aria-label': \[aria, currentBadge, effortName, teamLabel\]/);
 });
 
-test('package display resources and baseline-only bundle are complete', async () => {
+test('shipped controls use DSH menu material, native switch and shared effort inset', async () => {
+  const artifact = await readFile(new URL('../client.js', import.meta.url), 'utf8');
+  const css = JSON.parse(artifact.match(/const CSS = (.+);\n/)[1]);
+  assert.equal(css, await readFile(new URL('../src/picker.css', import.meta.url), 'utf8'), 'rebuild after CSS edits');
+  assert.match(css, /--dsw-menu-surface-fill/);
+  assert.match(css, /backdrop-filter: var\(--dsw-menu-backdrop-filter\)/);
+  assert.match(css, /\.pmc-team-switch\[aria-checked="true"\] \.pmc-switch-track \{ background: var\(--dsw-alias-brand-primary\)/);
+  assert.match(css, /\.pmc-segments \.pmc-range \{[^}]*width: calc\(100% - 2 \* var\(--pmc-inset\)\)/);
+  assert.match(css, /\.pmc-step \{[^}]*font-size: 12px/);
+  assert.match(artifact, /const inset = 3;/);
+  assert.match(artifact, /'aria-valuetext': value.name/);
+  assert.match(artifact, /'--pmc-hit': segmented \? `\$\{innerWidth \/ count\}px`/);
+  assert.match(artifact, /'data-team': showTeam \? '' : undefined/);
+  assert.match(artifact, /'aria-busy': busy \|\| loading/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
+  assert.match(css, /@media \(forced-colors: active\)/);
+});
+
+test('the picker keeps DSH’s scrollbar skin on both axes and a larger drag target', async () => {
+  const css = await readFile(new URL('../src/picker.css', import.meta.url), 'utf8');
+  const panel = css.match(/^\.pmc-panel\s*\{([^}]+)\}/m)[1];
+  assert.match(panel, /--dsh-scrollbar-width: 8px/);
+  assert.match(panel, /--dsh-scrollbar-thumb-border: 2px/);
+  assert.doesNotMatch(css, /^\s*scrollbar-(?:width:\s*thin|color:)/m, 'Chromium drops the themed thumb when standard scrollbar properties are set');
+});
+
+test('package display resources are complete and the bundle does not pin DSH', async () => {
   const root = new URL('../', import.meta.url);
   const load = async path => readFile(new URL(path, root), 'utf8');
   const manifest = JSON.parse(await load('package.json'));
-  assert.equal(manifest.engines.dsh, '>=0.2.2-rc.1 <0.4.0-0 || 0.4.0-rc.1');
+  assert.equal(manifest.engines?.dsh, undefined);
   assert.equal(manifest.dependencies, undefined);
   assert.ok(manifest.dsh.client.inject.every(name => name.startsWith('@deepseek-ai/dsh-')));
   for (const key of ['.', './client', './icon']) assert.ok((await stat(new URL(manifest.exports[key], root))).isFile());
@@ -699,6 +747,8 @@ test('package display resources and baseline-only bundle are complete', async ()
     assert.ok(locale.meta.description.length > 20);
     assert.ok(!Object.keys(locale.ui).some(key => key.startsWith('search.')), 'the search field was removed');
     assert.ok(locale.ui['effort.label']);
+    assert.ok(locale.ui['trigger.team']);
+    assert.ok(locale.ui['status.savingTeam']);
     assert.ok(locale.ui['action.previous'] && locale.ui['action.next']);
     for (const key of ['title', 'description', 'descriptionDefault', 'confirm', 'cancel', 'warning', 'warningDefault', 'failed', 'defaultFailed', 'noResult']) {
       assert.ok(locale.ui[`board.${key}`]);
